@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, Animated } from 'react-native';
+import { View, StyleSheet, Animated, type DimensionValue } from 'react-native';
 import { theme } from '../../utils/theme';
 
 interface SkeletonScreenProps {
@@ -84,7 +84,7 @@ export const SkeletonScreen: React.FC<SkeletonScreenProps> = ({
 };
 
 interface SkeletonLineProps {
-  width: string | number;
+  width: DimensionValue;
   shimmerOpacity: Animated.AnimatedInterpolation<number>;
 }
 

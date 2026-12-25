@@ -90,8 +90,7 @@ export default function RoleSelectionSlide({
             {isHealthcareSelected && (
               <LinearGradient
                 colors={[color + "12", color + "06"]}
-                style={StyleSheet.absoluteFill}
-                borderRadius={20}
+                style={[StyleSheet.absoluteFill, { borderRadius: 20 }]}
               />
             )}
             <View style={styles.cardRow}>
@@ -188,8 +187,7 @@ export default function RoleSelectionSlide({
             {isPublicSelected && (
               <LinearGradient
                 colors={[color + "12", color + "06"]}
-                style={StyleSheet.absoluteFill}
-                borderRadius={20}
+                style={[StyleSheet.absoluteFill, { borderRadius: 20 }]}
               />
             )}
             <View style={styles.cardRow}>

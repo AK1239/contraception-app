@@ -97,7 +97,7 @@ export type AnswerValue =
   | string[]
   | { systolic: number; diastolic: number }
   | { ldl: number; hdl: number; cholesterol: number; triglyceride: number }
-  | number[]
+  | (number | null)[] // cycle lengths; null is a cycle left blank
   | { height?: number; weight?: number };
 
 export interface UserAnswer {

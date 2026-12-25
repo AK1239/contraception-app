@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, ActivityIndicator, Text } from 'react-native';
+import { StyleSheet, ActivityIndicator, Text } from 'react-native';
 import { Card } from 'react-native-paper';
 import { theme } from '../../utils/theme';
 

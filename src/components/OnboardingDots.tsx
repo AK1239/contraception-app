@@ -1,5 +1,5 @@
 import React from "react";
-import { View, StyleSheet } from "react-native";
+import { Platform, View, StyleSheet, type ViewStyle } from "react-native";
 
 type OnboardingDotsProps = {
   count: number;
@@ -16,6 +16,11 @@ export default function OnboardingDots({ count, activeIndex }: OnboardingDotsPro
   );
 }
 
+// CSS transitions only exist on web
+const dotTransition = (Platform.OS === "web"
+  ? { transitionProperty: "all", transitionDuration: "300ms", transitionTimingFunction: "ease" }
+  : {}) as ViewStyle;
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
@@ -28,7 +33,7 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     backgroundColor: "#E2E8F0",
-    transition: "all 0.3s ease",
+    ...dotTransition,
   },
   dotActive: {
     backgroundColor: "#3B82F6",

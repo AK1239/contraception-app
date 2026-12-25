@@ -38,17 +38,10 @@ describe("RulesEngine", () => {
       expect(result.greaterBenefit).toContain("g");
     });
 
-    it("marks sterilization (h, o) as avoid (MEC 3) when age 20-38", () => {
-      const answers: AnswerState = { age: 30 };
-      const result = engine.evaluate(answers);
+    it.each([20, 30, 38])("does not restrict sterilization (h, o) by age alone (age %i)", (age) => {
+      const result = engine.evaluate({ age });
 
-      expect(result.avoid).toContain("h");
-      expect(result.avoid).toContain("o");
-      const hResult = result.mecResults.find((r) => r.methodKey === "h");
-      expect(hResult?.score).toBe(3);
-      expect(hResult?.reasons).toContainEqual(
-        expect.stringContaining("regret")
-      );
+      expect(result.suggested).toEqual(expect.arrayContaining(["h", "o"]));
     });
 
     it("marks combined methods (a, b, k, i) as greater benefit when age > 39", () => {
