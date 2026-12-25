@@ -125,6 +125,10 @@ export const theme = {
     primary: '#6D28D9',
     primaryLight: '#e3f2fd',
     primaryDark: '#1976d2',
+    /** Brand-purple tints for selected, hovered and focused form controls */
+    primarySoft: '#EDE9FE',
+    primaryFaint: '#F5F3FF',
+    primaryBorder: '#C4B5FD',
     
     // Category colors
     hormonal: '#e3f2fd',
@@ -143,10 +147,13 @@ export const theme = {
     background: '#F9FAFB',
     backgroundSecondary: '#FFFFFF',
     backgroundTertiary: '#f5f5f5',
+    /** Page background behind form cards */
+    formBackground: '#F3F4F6',
     
     // Border colors
     border: '#E5E7EB',
     borderLight: '#F3F4F6',
+    borderStrong: '#D1D5DB',
     
     // Status colors
     success: '#10B981',
@@ -195,6 +202,17 @@ export const theme = {
       semiBold: '600' as const,
       bold: '700' as const,
     },
+  },
+
+  /**
+   * Each Plus Jakarta Sans weight is its own font family, so spread one of
+   * these instead of setting `fontWeight` (which falls back to a system font).
+   */
+  fonts: {
+    regular: { fontFamily: 'PlusJakartaSans_400Regular', fontWeight: '400' as const },
+    medium: { fontFamily: 'PlusJakartaSans_500Medium', fontWeight: '400' as const },
+    semiBold: { fontFamily: 'PlusJakartaSans_600SemiBold', fontWeight: '400' as const },
+    bold: { fontFamily: 'PlusJakartaSans_700Bold', fontWeight: '400' as const },
   },
 } as const;
 

@@ -15,7 +15,18 @@ export function fromInputDateString(value: string): Date {
   return new Date(`${value}T12:00:00`);
 }
 
-/** Format a Date for display in questionnaire buttons and labels. */
-export function formatDisplayDate(date: Date): string {
-  return date.toLocaleDateString();
+/** Coerce a stored answer (Date, ISO string or timestamp) to a Date, or undefined if unusable. */
+export function toValidDate(value: unknown): Date | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const date = value instanceof Date ? value : new Date(value as string | number);
+  return isNaN(date.getTime()) ? undefined : date;
+}
+
+/** Format a Date for display, e.g. "5 March 2024" (month spelled out so it can't be misread). */
+export function formatDisplayDate(date: Date, locale?: string): string {
+  return date.toLocaleDateString(locale, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }

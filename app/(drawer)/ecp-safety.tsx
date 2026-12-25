@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from "react";
 import { View, StyleSheet } from "react-native";
-import { Button } from "react-native-paper";
 import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../../src/store";
@@ -11,6 +10,7 @@ import {
 } from "../../src/store/slices/ecpSafety";
 import { useTranslatedEcpSections } from "../../src/hooks/useTranslatedEcpSections";
 import { SectionPage } from "../../src/components/questionnaire";
+import { StepNavigator } from "../../src/components/shared/StepNavigator";
 import { ECPResults } from "../../src/components/ecp/ECPResults";
 import { evaluateECPSafety } from "../../src/engine/ecpSafetyEngine";
 import { useSectionValidation } from "../../src/hooks/useSectionValidation";
@@ -90,16 +90,7 @@ export default function ECPSafetyScreen() {
         onAnswerChange={handleAnswerChange}
         errors={validationErrors}
       />
-      <View style={styles.footer}>
-        <Button
-          mode="contained"
-          onPress={handleGetResults}
-          style={styles.submitButton}
-          labelStyle={styles.submitLabel}
-        >
-          {t("ecp.getResults")}
-        </Button>
-      </View>
+      <StepNavigator nextLabel={t("ecp.getResults")} onNext={handleGetResults} />
     </View>
   );
 }
@@ -108,24 +99,5 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#F3F4F6",
-  },
-  footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: 16,
-    paddingBottom: 32,
-    backgroundColor: "#F3F4F6",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-  },
-  submitButton: {
-    borderRadius: 12,
-    backgroundColor: "#6D28D9",
-  },
-  submitLabel: {
-    fontSize: 16,
-    fontWeight: "600",
   },
 });

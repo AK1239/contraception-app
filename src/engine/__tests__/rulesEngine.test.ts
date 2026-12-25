@@ -165,6 +165,40 @@ describe("RulesEngine", () => {
     });
   });
 
+  describe("birth date after a page reload", () => {
+    // redux-persist stores answers as JSON, so a saved Date comes back as an ISO string
+    const reload = (answers: AnswerState): AnswerState => JSON.parse(JSON.stringify(answers));
+    const answersFor = (daysAgo: number, breastfeeding: boolean): AnswerState => ({
+      age: 28,
+      "ever-pregnant": true,
+      "birth-past-2y": true,
+      "birth-date": new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000),
+      breastfeeding,
+      "postpartum-risk-factors": false,
+    });
+
+    it.each([
+      { breastfeeding: true, highest: 4 },
+      { breastfeeding: false, highest: 3 },
+    ])(
+      "keeps the postpartum restrictions (breastfeeding: $breastfeeding)",
+      ({ breastfeeding, highest }) => {
+        const answers = answersFor(14, breastfeeding);
+        const reloaded = engine.evaluate(reload(answers));
+
+        expect(Math.max(...reloaded.mecResults.map((r) => r.score))).toBe(highest);
+        expect(reloaded).toEqual(engine.evaluate(answers));
+      }
+    );
+
+    it("ignores a birth date that cannot be read", () => {
+      const { "birth-date": _birthDate, ...withoutDate } = answersFor(14, true);
+      const result = engine.evaluate({ ...withoutDate, "birth-date": "not a date" } as AnswerState);
+
+      expect(result).toEqual(engine.evaluate(withoutDate as AnswerState));
+    });
+  });
+
   describe("max MEC wins", () => {
     it("when multiple rules affect same method, highest MEC applies", () => {
       // Age 45: combined = 2, but smoking + age 40 + >14 cigs gives MEC 4

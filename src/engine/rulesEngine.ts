@@ -10,6 +10,7 @@ import type {
   RuleEffect,
 } from "../types/rules";
 import { METHODS } from "../types/rules";
+import { toValidDate } from "../utils/dateInput";
 
 /**
  * ContraSafe Rules Engine - WHO MEC-based contraceptive recommendation
@@ -149,8 +150,9 @@ export class RulesEngine {
     }
 
     // Compute days/weeks/months since birth
-    const birthDate = answers["birth-date"];
-    if (birthDate instanceof Date) {
+    // (after a reload the persisted date is an ISO string, not a Date)
+    const birthDate = toValidDate(answers["birth-date"]);
+    if (birthDate) {
       const now = new Date();
       const diffMs = now.getTime() - birthDate.getTime();
       const daysSinceBirth = Math.floor(diffMs / (1000 * 60 * 60 * 24));

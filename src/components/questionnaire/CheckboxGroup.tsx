@@ -1,11 +1,20 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import { View, StyleSheet, Pressable } from "react-native";
 import { Text } from "react-native-paper";
 import { Ionicons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 import type { SectionQuestion } from "../../types/sections";
 import type { AnswerValue } from "../../types/questionnaire";
 import type { AnswerState } from "../../types/rules";
 import { useDesktopLayout } from "../../hooks/useDesktopLayout";
+import {
+  formStyles,
+  webNoOutline,
+  webTransition,
+  type InteractiveState,
+  pressOnSpace,
+} from "../../utils/formStyles";
+import { theme } from "../../utils/theme";
 
 interface CheckboxGroupProps {
   /** All questions belonging to this group (already filtered) */
@@ -13,6 +22,7 @@ interface CheckboxGroupProps {
   answers: AnswerState;
   onAnswerChange: (questionId: string, value: AnswerValue) => void;
   errors: Record<string, string>;
+  ref?: React.Ref<View>;
 }
 
 /**
@@ -27,15 +37,11 @@ export function CheckboxGroup({
   answers,
   onAnswerChange,
   errors,
+  ref,
 }: CheckboxGroupProps) {
   const isDesktop = useDesktopLayout();
-  const typeStyles = useMemo(
-    () => ({
-      groupTitle: { fontSize: isDesktop ? 18 : 15, lineHeight: isDesktop ? 26 : 22 },
-      itemLabel: { fontSize: isDesktop ? 17 : 15 },
-    }),
-    [isDesktop]
-  );
+  const { t } = useTranslation();
+  const [isActive, setIsActive] = useState(false);
 
   // Initialise any unanswered group questions to false on first render
   useEffect(() => {
@@ -53,10 +59,22 @@ export function CheckboxGroup({
   const hasError = questions.some((q) => errors[q.id]);
 
   return (
-    <View style={[styles.card, hasError && styles.cardError]}>
-      <Text style={[styles.groupTitle, typeStyles.groupTitle]}>{groupTitle}</Text>
+    <View
+      ref={ref}
+      tabIndex={-1}
+      onFocus={() => setIsActive(true)}
+      onBlur={() => setIsActive(false)}
+      style={[
+        formStyles.card,
+        isDesktop && formStyles.cardDesktop,
+        isActive && formStyles.cardActive,
+        hasError && formStyles.cardError,
+        webNoOutline,
+      ]}
+    >
+      <Text style={[styles.groupTitle, isDesktop && styles.groupTitleDesktop]}>{groupTitle}</Text>
 
-      <View style={styles.itemsContainer}>
+      <View>
         {questions.map((question, index) => {
           const isChecked = answers[question.id] === true;
           const itemError = errors[question.id];
@@ -65,13 +83,14 @@ export function CheckboxGroup({
             <React.Fragment key={question.id}>
               {index > 0 && <View style={styles.divider} />}
               <Pressable
-                style={({ pressed }) => [
+                style={({ pressed, hovered }: InteractiveState) => [
                   styles.item,
-                  pressed && styles.itemPressed,
+                  (hovered || pressed) && styles.itemHovered,
                 ]}
                 onPress={() => onAnswerChange(question.id, !isChecked)}
+                {...pressOnSpace(() => onAnswerChange(question.id, !isChecked))}
                 accessibilityRole="checkbox"
-                accessibilityState={{ checked: isChecked }}
+                aria-checked={isChecked}
               >
                 <View
                   style={[
@@ -86,7 +105,6 @@ export function CheckboxGroup({
                 <Text
                   style={[
                     styles.itemLabel,
-                    typeStyles.itemLabel,
                     isChecked && styles.itemLabelChecked,
                   ]}
                 >
@@ -94,7 +112,7 @@ export function CheckboxGroup({
                 </Text>
               </Pressable>
               {itemError && (
-                <Text style={styles.errorText}>{itemError}</Text>
+                <Text style={[formStyles.errorText, styles.itemError]}>{itemError}</Text>
               )}
             </React.Fragment>
           );
@@ -102,99 +120,86 @@ export function CheckboxGroup({
       </View>
 
       <View style={styles.hintRow}>
-        <Ionicons name="information-circle-outline" size={13} color="#94A3B8" />
-        <Text style={styles.hintText}>
-          Tick all that apply. Leave blank if none apply.
-        </Text>
+        <Ionicons name="information-circle-outline" size={15} color={theme.colors.textSecondary} />
+        <Text style={styles.hintText}>{t("form.tickAll")}</Text>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1.5,
-    borderColor: "#E2E8F0",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  cardError: {
-    borderColor: "#EF4444",
-  },
   groupTitle: {
+    ...theme.fonts.bold,
     fontSize: 15,
-    fontWeight: "700",
-    color: "#1E293B",
-    marginBottom: 16,
     lineHeight: 22,
+    color: theme.colors.textPrimary,
+    marginBottom: 10,
   },
-  itemsContainer: {
-    gap: 0,
+  groupTitleDesktop: {
+    fontSize: 17,
+    lineHeight: 26,
   },
   divider: {
     height: 1,
-    backgroundColor: "#F1F5F9",
-    marginVertical: 2,
+    backgroundColor: theme.colors.borderLight,
   },
   item: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 48,
     paddingVertical: 12,
-    paddingHorizontal: 4,
+    paddingHorizontal: 10,
+    marginHorizontal: -10,
     borderRadius: 10,
     gap: 14,
+    ...webTransition,
   },
-  itemPressed: {
-    backgroundColor: "#F8FAFC",
+  itemHovered: {
+    backgroundColor: theme.colors.primaryFaint,
   },
   checkbox: {
-    width: 24,
-    height: 24,
+    width: 22,
+    height: 22,
     borderRadius: 6,
-    borderWidth: 2,
-    borderColor: "#CBD5E1",
+    borderWidth: 1.5,
+    borderColor: theme.colors.borderStrong,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fff",
+    backgroundColor: theme.colors.backgroundSecondary,
   },
   checkboxChecked: {
-    backgroundColor: "#6D28D9",
-    borderColor: "#6D28D9",
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
   },
   itemLabel: {
+    ...theme.fonts.medium,
     flex: 1,
     fontSize: 15,
-    color: "#475569",
-    fontWeight: "500",
+    lineHeight: 22,
+    color: "#374151",
   },
   itemLabelChecked: {
-    color: "#1E293B",
-    fontWeight: "600",
+    ...theme.fonts.semiBold,
+    color: theme.colors.primary,
   },
   hintRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    marginTop: 14,
+    gap: 6,
+    marginTop: 8,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F1F5F9",
+    borderTopColor: theme.colors.borderLight,
   },
   hintText: {
-    fontSize: 12,
-    color: "#94A3B8",
+    ...theme.fonts.regular,
     flex: 1,
+    fontSize: 13,
+    color: theme.colors.textSecondary,
   },
-  errorText: {
-    fontSize: 12,
-    color: "#EF4444",
-    marginLeft: 38,
+  itemError: {
+    marginTop: 0,
+    marginLeft: 36,
     marginBottom: 4,
   },
 });

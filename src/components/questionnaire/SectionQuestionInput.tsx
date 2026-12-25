@@ -3,6 +3,8 @@ import type { SectionQuestion } from "../../types/sections";
 import type { AnswerValue } from "../../types/questionnaire";
 import { QuestionInput } from "../QuestionInput";
 import type { Question } from "../../types/questionnaire";
+import type { FocusHandle } from "../../types/focus";
+import type { CompletionReason } from "../shared/NumberField";
 
 /**
  * Maps SectionQuestion to Question format for QuestionInput compatibility
@@ -69,22 +71,28 @@ interface SectionQuestionInputProps {
   question: SectionQuestion;
   value: AnswerValue | undefined;
   onValueChange: (value: AnswerValue) => void;
+  onComplete?: (reason: CompletionReason) => void;
   error?: string;
+  ref?: React.Ref<FocusHandle>;
 }
 
 export function SectionQuestionInput({
   question,
   value,
   onValueChange,
+  onComplete,
   error,
+  ref,
 }: SectionQuestionInputProps) {
   const questionFormat = toQuestionFormat(question);
 
   return (
     <QuestionInput
+      ref={ref}
       question={questionFormat}
       value={value}
       onValueChange={onValueChange}
+      onComplete={onComplete}
       error={error}
     />
   );

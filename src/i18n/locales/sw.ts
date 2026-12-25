@@ -21,6 +21,24 @@ const sw = {
     submit: "Wasilisha",
   },
 
+  // ─── Shared form controls ───────────────────────────────────────────────────────
+  form: {
+    selectDate: "Chagua tarehe",
+    today: "Leo",
+    previous: "Iliyotangulia",
+    next: "Inayofuata",
+    chooseYear: "Chagua mwaka",
+    close: "Funga",
+    clearSelection: "Futa chaguo",
+    requiredCycles: "Mizunguko inayohitajika",
+    minCycles: "Angalau {{min}}",
+    cycleNumber: "Mzunguko wa {{number}}",
+    addCycle: "Ongeza mzunguko mwingine (si lazima, hadi {{max}})",
+    removeCycle: "Ondoa mzunguko wa {{number}}",
+    days: "siku",
+    tickAll: "Weka alama kwenye yote yanayohusika. Acha wazi kama hakuna.",
+  },
+
   // ─── Navigation / Drawer ─────────────────────────────────────────────────────
   nav: {
     home: "Nyumbani",

@@ -9,6 +9,7 @@ import { setUserRole } from "../../src/store/slices/userRole";
 import type { UserRole } from "../../src/constants/userRole";
 import { USER_ROLE } from "../../src/constants/userRole";
 import { useLanguage } from "../../src/hooks/useLanguage";
+import { formStyles } from "../../src/utils/formStyles";
 import type { LanguageCode } from "../../src/i18n/config";
 
 export default function SettingsScreen() {
@@ -27,7 +28,7 @@ export default function SettingsScreen() {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[formStyles.column, styles.content]}
       showsVerticalScrollIndicator={false}
     >
       {/* ── Language Section ──────────────────────────────────────────── */}

@@ -106,9 +106,11 @@ export default function CycleInputForm({ onCyclesSubmit }: CycleInputFormProps) 
                     style={[styles.input, cycle && styles.inputFilled]}
                     value={cycle}
                     onChangeText={(value) => updateCycle(index, value)}
+                    onSubmitEditing={() => inputRefs.current[index + 1]?.focus()}
                     placeholder="--"
                     placeholderTextColor="#9CA3AF"
                     keyboardType="numeric"
+                    returnKeyType="next"
                     maxLength={2}
                   />
                   <Text style={styles.daysLabel}>days</Text>
@@ -138,6 +140,9 @@ export default function CycleInputForm({ onCyclesSubmit }: CycleInputFormProps) 
                       style={[styles.input, cycle && styles.inputFilled]}
                       value={cycle}
                       onChangeText={(value) => updateCycle(index, value, true)}
+                      onSubmitEditing={() =>
+                        inputRefs.current[cycles.length + index + 1]?.focus()
+                      }
                       placeholder="--"
                       placeholderTextColor="#9CA3AF"
                       keyboardType="numeric"

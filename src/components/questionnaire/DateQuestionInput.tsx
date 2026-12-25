@@ -1,46 +1,53 @@
-import React, { useState } from "react";
+import React, { useImperativeHandle, useState } from "react";
 import { View, StyleSheet, Platform } from "react-native";
-import { Button } from "react-native-paper";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { formatDisplayDate } from "../../utils/dateInput";
+import { DateField } from "./DateField";
+import { theme } from "../../utils/theme";
 import type { DateQuestionInputProps } from "./DateQuestionInput.types";
 
 export type { DateQuestionInputProps } from "./DateQuestionInput.types";
 
+/** Native date question: opens the platform's own calendar. */
 export function DateQuestionInput({
   value,
   onValueChange,
   minDate,
   maxDate,
-  placeholder = "Select Date",
+  placeholder,
+  accessibilityLabel,
+  error,
+  ref,
 }: DateQuestionInputProps) {
-  const [datePickerOpen, setDatePickerOpen] = useState(false);
-  const dateValue = value ?? new Date();
+  const [open, setOpen] = useState(false);
+
+  useImperativeHandle(ref, () => ({ focus: () => setOpen(true) }), []);
 
   return (
-    <View style={styles.dateContainer}>
-      <Button
-        mode="outlined"
-        onPress={() => setDatePickerOpen(true)}
-        style={styles.dateButton}
-        contentStyle={styles.dateButtonContent}
-      >
-        {value ? formatDisplayDate(value) : placeholder}
-      </Button>
+    <View style={styles.container}>
+      <DateField
+        value={value}
+        expanded={open}
+        // iOS shows the calendar inline, so the field also closes it
+        onPress={() => setOpen((isOpen) => !isOpen)}
+        placeholder={placeholder}
+        accessibilityLabel={accessibilityLabel}
+        error={error}
+      />
 
-      {datePickerOpen && (
+      {open && (
         <DateTimePicker
-          value={dateValue}
+          value={value ?? new Date()}
           mode="date"
           display={Platform.OS === "ios" ? "inline" : "calendar"}
           maximumDate={maxDate}
           minimumDate={minDate}
           themeVariant="light"
-          accentColor="#6D28D9"
+          accentColor={theme.colors.primary}
           textColor="#1F2937"
-          onChange={(_event, selectedDate) => {
-            setDatePickerOpen(false);
-            if (selectedDate) {
+          onChange={(event, selectedDate) => {
+            setOpen(false);
+            // Cancelling on Android still passes the initial date, so check the event
+            if (event.type === "set" && selectedDate) {
               onValueChange(selectedDate);
             }
           }}
@@ -51,13 +58,8 @@ export function DateQuestionInput({
 }
 
 const styles = StyleSheet.create({
-  dateContainer: {
+  container: {
     width: "100%",
-  },
-  dateButton: {
-    borderColor: "#6D28D9",
-  },
-  dateButtonContent: {
-    justifyContent: "flex-start",
+    gap: 8,
   },
 });

@@ -21,6 +21,24 @@ const en = {
     submit: "Submit",
   },
 
+  // ─── Shared form controls ───────────────────────────────────────────────────────
+  form: {
+    selectDate: "Select a date",
+    today: "Today",
+    previous: "Previous",
+    next: "Next",
+    chooseYear: "Choose year",
+    close: "Close",
+    clearSelection: "Clear selection",
+    requiredCycles: "Required cycles",
+    minCycles: "Min. {{min}}",
+    cycleNumber: "Cycle {{number}}",
+    addCycle: "Add another cycle (optional, up to {{max}})",
+    removeCycle: "Remove cycle {{number}}",
+    days: "days",
+    tickAll: "Tick all that apply. Leave blank if none apply.",
+  },
+
   // ─── Navigation / Drawer ─────────────────────────────────────────────────────
   nav: {
     home: "Home",

@@ -1,18 +1,24 @@
-import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, Modal, FlatList, Dimensions } from 'react-native';
+import React, { useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { FlatList, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Text, Chip, Searchbar } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
 import { ContraceptiveMethodData } from '../utils/contraceptiveMethodsData';
 import { useTranslatedMethodData } from '../hooks/useTranslatedMethodData';
-import { getCategoryColor } from '../utils/theme';
+import { useDesktopLayout } from '../hooks/useDesktopLayout';
+import type { FocusHandle } from '../types/focus';
+import { webTransition, type InteractiveState } from '../utils/formStyles';
+import { getCategoryColor, theme } from '../utils/theme';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+/** The list's closing animation puts focus back on its own field; wait for that. */
+const MODAL_CLOSE_DURATION = 350;
 
 interface MethodDropdownProps {
   label: string;
   selectedMethodKey: string | null;
   onSelect: (methodKey: string) => void;
   excludeMethodKey?: string | null;
+  ref?: React.Ref<FocusHandle>;
 }
 
 export default function MethodDropdown({
@@ -20,12 +26,31 @@ export default function MethodDropdown({
   selectedMethodKey,
   onSelect,
   excludeMethodKey,
+  ref,
 }: MethodDropdownProps) {
+  const isDesktop = useDesktopLayout();
+  const { height } = useWindowDimensions();
+  const fieldRef = useRef<View>(null);
   const { t } = useTranslation();
   const { translatedMethodsData } = useTranslatedMethodData();
   const [visible, setVisible] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => {
+        if (Platform.OS !== 'web') return;
+        setTimeout(
+          () => (fieldRef.current as unknown as HTMLElement | null)?.focus(),
+          MODAL_CLOSE_DURATION
+        );
+      },
+    }),
+    []
+  );
+
   const availableMethods = translatedMethodsData.filter(
     method => method.id !== excludeMethodKey
   );
@@ -59,13 +84,15 @@ export default function MethodDropdown({
   };
 
   const renderMethodItem = ({ item }: { item: ContraceptiveMethodData }) => (
-    <TouchableOpacity
-      style={[
+    <Pressable
+      style={({ hovered, pressed }: InteractiveState) => [
         styles.methodItem,
         { backgroundColor: getCategoryColor(item.category) },
+        (hovered || pressed) && styles.methodItemHovered,
         selectedMethodKey === item.id && styles.selectedMethodItem,
       ]}
       onPress={() => handleSelect(item.id)}
+      accessibilityRole="button"
     >
       <View style={styles.methodItemContent}>
         <View style={styles.methodItemText}>
@@ -84,7 +111,7 @@ export default function MethodDropdown({
           )}
         </View>
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 
   return (
@@ -92,10 +119,18 @@ export default function MethodDropdown({
       <Text variant="labelLarge" style={styles.label}>
         {label}
       </Text>
-      <TouchableOpacity
-        style={styles.dropdown}
+      <Pressable
+        ref={fieldRef}
         onPress={() => setVisible(true)}
-        activeOpacity={0.7}
+        onFocus={() => setIsFocused(true)}
+        onBlur={() => setIsFocused(false)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${selectedMethod?.name ?? t("compare.selectMethod")}`}
+        style={({ hovered, pressed }: InteractiveState) => [
+          styles.dropdown,
+          (hovered || pressed) && styles.dropdownHovered,
+          (isFocused || visible) && styles.dropdownActive,
+        ]}
       >
         <View style={styles.dropdownContent}>
           {selectedMethod ? (
@@ -137,27 +172,45 @@ export default function MethodDropdown({
               {t("compare.selectMethod")}
             </Text>
           )}
+          <Ionicons name="chevron-down" size={18} color={theme.colors.primary} />
         </View>
-      </TouchableOpacity>
+      </Pressable>
 
       <Modal
         visible={visible}
         transparent
-        animationType="slide"
+        animationType={isDesktop ? 'fade' : 'slide'}
         onRequestClose={handleClose}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <View style={[styles.modalOverlay, isDesktop && styles.modalOverlayDesktop]}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={handleClose}
+            tabIndex={-1}
+            accessibilityLabel={t("form.close")}
+          />
+          <View
+            style={[
+              styles.modalContent,
+              { height: height * 0.8 },
+              isDesktop && styles.modalContentDesktop,
+            ]}
+          >
             <View style={styles.modalHeader}>
               <Text variant="titleLarge" style={styles.modalTitle}>
                 {label}
               </Text>
-              <TouchableOpacity
+              <Pressable
                 onPress={handleClose}
-                style={styles.closeButton}
+                accessibilityRole="button"
+                accessibilityLabel={t("form.close")}
+                style={({ hovered, pressed }: InteractiveState) => [
+                  styles.closeButton,
+                  (hovered || pressed) && styles.closeButtonHovered,
+                ]}
               >
-                <Text style={styles.closeButtonText}>X</Text>
-              </TouchableOpacity>
+                <Ionicons name="close" size={18} color={theme.colors.textSecondary} />
+              </Pressable>
             </View>
             <View style={styles.searchContainer}>
               <Searchbar
@@ -198,22 +251,32 @@ const styles = StyleSheet.create({
   },
   label: {
     marginBottom: 8,
-    color: '#1E293B',
-    fontWeight: '600',
+    ...theme.fonts.semiBold,
+    fontSize: 15,
+    color: theme.colors.textPrimary,
   },
   dropdown: {
+    ...webTransition,
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    padding: 16,
-    minHeight: 60,
+    borderColor: theme.colors.borderStrong,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    minHeight: 56,
     justifyContent: 'center',
+  },
+  dropdownHovered: {
+    borderColor: theme.colors.primaryBorder,
+  },
+  dropdownActive: {
+    borderColor: theme.colors.primary,
   },
   dropdownContent: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
     width: '100%',
   },
   selectedContent: {
@@ -229,7 +292,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   selectedMethodName: {
-    fontWeight: '600',
+    ...theme.fonts.semiBold,
     color: '#111827',
     marginBottom: 2,
   },
@@ -255,15 +318,25 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(17, 24, 39, 0.45)',
     justifyContent: 'flex-end',
+  },
+  modalOverlayDesktop: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
   },
   modalContent: {
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    height: SCREEN_HEIGHT * 0.8,
-    flexDirection: 'column',
+    overflow: 'hidden',
+  },
+  modalContentDesktop: {
+    width: '100%',
+    maxWidth: 560,
+    maxHeight: 640,
+    borderRadius: theme.borderRadius.lg,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -275,7 +348,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   modalTitle: {
-    fontWeight: '700',
+    ...theme.fonts.bold,
     color: '#111827',
   },
   closeButton: {
@@ -286,10 +359,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeButtonText: {
-    fontSize: 18,
-    color: '#6B7280',
-    fontWeight: '600',
+  closeButtonHovered: {
+    backgroundColor: theme.colors.border,
   },
   searchContainer: {
     paddingHorizontal: 16,
@@ -320,10 +391,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1,
     borderColor: '#E5E7EB',
+    ...webTransition,
+  },
+  methodItemHovered: {
+    borderColor: theme.colors.primaryBorder,
   },
   selectedMethodItem: {
-    borderColor: '#3B82F6',
-    borderWidth: 2,
+    borderColor: theme.colors.primary,
   },
   methodItemContent: {
     flexDirection: 'row',
@@ -334,7 +408,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   methodName: {
-    fontWeight: '600',
+    ...theme.fonts.semiBold,
     color: '#111827',
     marginBottom: 4,
   },
@@ -343,7 +417,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   methodDescription: {
-    color: '#9CA3AF',
+    color: '#6B7280',
     fontSize: 12,
     marginTop: 4,
     lineHeight: 16,

@@ -30,6 +30,7 @@ import {
   isCalendarMethodSectionComplete,
   calculateCalendarMethodProgress,
 } from '../../src/utils/calendarMethodNavigation';
+import { formStyles } from '../../src/utils/formStyles';
 import type { AnswerValue } from '../../src/types/questionnaire';
 
 export default function CalendarMethodCalculatorPage() {
@@ -162,16 +163,18 @@ export default function CalendarMethodCalculatorPage() {
     return (
       <View style={styles.container}>
         <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-          <NaturalMethodsInfoCard />
-          <Button
-            mode="contained"
-            onPress={handleGetStarted}
-            style={styles.getStartedButton}
-            labelStyle={styles.getStartedLabel}
-            buttonColor="#6D28D9"
-          >
-            {t('naturalCalculators.getStarted')}
-          </Button>
+          <View style={formStyles.column}>
+            <NaturalMethodsInfoCard />
+            <Button
+              mode="contained"
+              onPress={handleGetStarted}
+              style={styles.getStartedButton}
+              labelStyle={styles.getStartedLabel}
+              buttonColor="#6D28D9"
+            >
+              {t('naturalCalculators.getStarted')}
+            </Button>
+          </View>
         </ScrollView>
       </View>
     );
@@ -180,16 +183,15 @@ export default function CalendarMethodCalculatorPage() {
   // Show questionnaire (info card removed after user clicks Next)
   return (
     <View style={styles.container}>
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        {currentSectionConfig && (
-          <SectionPage
-            section={currentSectionConfig}
-            answers={convertedAnswers}
-            onAnswerChange={handleAnswerChange}
-            errors={validationErrors}
-          />
-        )}
-      </ScrollView>
+      {currentSectionConfig && (
+        <SectionPage
+          key={currentSection}
+          section={currentSectionConfig}
+          answers={convertedAnswers}
+          onAnswerChange={handleAnswerChange}
+          errors={validationErrors}
+        />
+      )}
 
       {currentSection && (
         <CalendarMethodSectionNavigator

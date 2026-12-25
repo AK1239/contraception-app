@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { View, StyleSheet, ScrollView } from "react-native";
 import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
@@ -13,9 +13,18 @@ import {
   QuestionCard,
   NavigationButtons,
 } from "../../src/components/personalization";
+import { getFrequencyValue } from "../../src/constants/questions";
+import { useDesktopLayout } from "../../src/hooks/useDesktopLayout";
+import type { AnswerValue } from "../../src/types";
+import { formStyles } from "../../src/utils/formStyles";
+import { getVisibleQuestions } from "../../src/utils/questionVisibility";
+
+/** Lets the selected state show before the next question appears. */
+const AUTO_ADVANCE_DELAY = 300;
 
 export default function PersonalizePage() {
   const { t } = useTranslation();
+  const isDesktop = useDesktopLayout();
   const { personalization } = useSelector((state: RootState) => state.questionnaire);
   
   // Check eligible methods and handle redirects
@@ -47,6 +56,31 @@ export default function PersonalizePage() {
     goToNext,
     clearError
   );
+
+  // The timer outlives the render that starts it, so call the current goToNext
+  const goToNextRef = useRef(goToNext);
+  useEffect(() => {
+    goToNextRef.current = goToNext;
+  });
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelAutoAdvance = () => clearTimeout(advanceTimer.current);
+  useEffect(() => cancelAutoAdvance, [currentQuestionIndex]);
+
+  /** Choosing an option moves on, except where the next step would be the results. */
+  const handleSelection = (value: AnswerValue) => {
+    cancelAutoAdvance();
+    handleAnswerChange(value);
+    if (currentQuestion?.type !== "yes-no" && currentQuestion?.type !== "select-one") return;
+
+    const storedValue = typeof value === "string" ? getFrequencyValue(value) : value;
+    const questions = getVisibleQuestions({
+      ...personalization.answers,
+      [currentQuestion.id]: storedValue,
+    });
+    if (currentQuestionIndex < questions.length - 1) {
+      advanceTimer.current = setTimeout(() => goToNextRef.current(), AUTO_ADVANCE_DELAY);
+    }
+  };
 
   // Show loading state while checking eligibility
   if (isCheckingEligibility) {
@@ -82,27 +116,35 @@ export default function PersonalizePage() {
         <ScrollView 
           key={currentQuestionIndex}
           style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, isDesktop && styles.scrollContentDesktop]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <PersonalizationHeader
-            currentQuestionIndex={currentQuestionIndex}
-            totalQuestions={visibleQuestions.length}
-            progress={progress}
-          />
+          <View style={formStyles.column}>
+            <PersonalizationHeader
+              currentQuestionIndex={currentQuestionIndex}
+              totalQuestions={visibleQuestions.length}
+              progress={progress}
+            />
 
-          <QuestionCard
-            question={currentQuestion}
-            value={personalization.answers[currentQuestion.id]}
-            onValueChange={handleAnswerChange}
-            error={errors[currentQuestion.id]}
-          />
+            <QuestionCard
+              question={currentQuestion}
+              value={personalization.answers[currentQuestion.id]}
+              onValueChange={handleSelection}
+              error={errors[currentQuestion.id]}
+            />
+          </View>
         </ScrollView>
 
         <NavigationButtons
-          onPrevious={goToPrevious}
-          onNext={handleNext}
+          onPrevious={() => {
+            cancelAutoAdvance();
+            goToPrevious();
+          }}
+          onNext={() => {
+            cancelAutoAdvance();
+            handleNext();
+          }}
           isFirstQuestion={currentQuestionIndex === 0}
           isLastQuestion={isLastQuestion}
           isGeneratingResults={isGeneratingResults}
@@ -125,26 +167,10 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
-    paddingBottom: 120,
+    paddingBottom: 48,
   },
-  stiCard: {
-    marginBottom: 20,
-    backgroundColor: "#FEF3C7",
-    borderLeftWidth: 4,
-    borderLeftColor: "#F59E0B",
-    elevation: 2,
-  },
-  stiContent: {
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  stiTitle: {
-    color: "#92400E",
-    fontWeight: "700",
-    marginBottom: 6,
-  },
-  stiText: {
-    color: "#78350F",
-    lineHeight: 18,
+  scrollContentDesktop: {
+    paddingHorizontal: 32,
+    paddingTop: 28,
   },
 });

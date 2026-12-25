@@ -13,6 +13,7 @@ import { useEffect } from "react";
 import * as SplashScreen from "expo-splash-screen";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
 import { logger } from "../src/services/logger";
+import { theme as appTheme } from "../src/utils/theme";
 import {
   useFonts,
   PlusJakartaSans_200ExtraLight,
@@ -27,6 +28,12 @@ SplashScreen.preventAutoHideAsync();
 
 const theme = {
   ...MD3LightTheme,
+  colors: {
+    ...MD3LightTheme.colors,
+    primary: appTheme.colors.primary,
+    outline: appTheme.colors.borderStrong,
+    error: appTheme.colors.error,
+  },
   fonts: {
     ...MD3LightTheme.fonts,
     bodySmall: { ...MD3LightTheme.fonts.bodySmall, fontFamily: "PlusJakartaSans_400Regular" },

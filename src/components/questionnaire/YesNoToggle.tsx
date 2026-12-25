@@ -1,87 +1,92 @@
 import React from "react";
-import { View, StyleSheet } from "react-native";
-import { Switch, Text } from "react-native-paper";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "react-native-paper";
+import { useTranslation } from "react-i18next";
+import { useDesktopLayout } from "../../hooks/useDesktopLayout";
+import { webNoOutline, webTransition, type InteractiveState, pressOnSpace } from "../../utils/formStyles";
+import { theme } from "../../utils/theme";
 
 interface YesNoToggleProps {
-  label?: string;
   value: boolean | undefined;
   onValueChange: (value: boolean) => void;
-  error?: boolean;
+  accessibilityLabel?: string;
+  ref?: React.Ref<View>;
 }
 
-/**
- * Compact yes/no toggle using a switch.
- * Reduces taps compared to radio buttons.
- */
-export function YesNoToggle({
-  label,
-  value,
-  onValueChange,
-  error = false,
-}: YesNoToggleProps) {
-  const isOn = value === true;
+/** Segmented yes/no control. The group itself can take focus so a stray Enter answers nothing. */
+export function YesNoToggle({ value, onValueChange, accessibilityLabel, ref }: YesNoToggleProps) {
+  const { t } = useTranslation();
+  const isDesktop = useDesktopLayout();
 
   return (
-    <View style={[styles.container, error && styles.containerError]}>
-      <View style={styles.labelRow}>
-        <Text variant="bodyLarge" style={styles.label}>
-          {label ?? "Yes / No"}
-        </Text>
-        <View style={styles.switchRow}>
-          <Text
-            variant="bodyMedium"
-            style={[styles.optionLabel, !isOn && styles.optionLabelActive]}
+    <View
+      ref={ref}
+      tabIndex={-1}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={accessibilityLabel}
+      style={[styles.container, isDesktop && styles.containerDesktop, webNoOutline]}
+    >
+      {[true, false].map((option) => {
+        const selected = value === option;
+        return (
+          <Pressable
+            key={String(option)}
+            onPress={() => onValueChange(option)}
+            {...pressOnSpace(() => onValueChange(option))}
+            accessibilityRole="radio"
+            aria-checked={selected}
+            style={({ pressed, hovered }: InteractiveState) => [
+              styles.option,
+              (hovered || pressed) && styles.optionHovered,
+              selected && styles.optionSelected,
+            ]}
           >
-            No
-          </Text>
-          <Switch
-            value={isOn}
-            onValueChange={onValueChange}
-            color="#6D28D9"
-          />
-          <Text
-            variant="bodyMedium"
-            style={[styles.optionLabel, isOn && styles.optionLabelActive]}
-          >
-            Yes
-          </Text>
-        </View>
-      </View>
+            <Text style={[styles.text, selected && styles.textSelected]}>
+              {option ? t("common.yes") : t("common.no")}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  containerError: {
-    borderColor: "#EF4444",
-  },
-  labelRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
+    gap: 4,
+    padding: 4,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.borderLight,
   },
-  label: {
+  containerDesktop: {
+    maxWidth: 360,
+  },
+  option: {
     flex: 1,
-    marginRight: 12,
-  },
-  switchRow: {
-    flexDirection: "row",
+    minHeight: 44,
     alignItems: "center",
-    gap: 8,
+    justifyContent: "center",
+    borderRadius: 9,
+    ...webTransition,
   },
-  optionLabel: {
-    color: "#9CA3AF",
+  optionHovered: {
+    backgroundColor: theme.colors.primarySoft,
   },
-  optionLabelActive: {
-    color: "#374151",
-    fontWeight: "600",
+  optionSelected: {
+    backgroundColor: theme.colors.primary,
+    shadowColor: theme.colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  text: {
+    ...theme.fonts.semiBold,
+    fontSize: 15,
+    color: "#4B5563",
+  },
+  textSelected: {
+    color: "#FFFFFF",
   },
 });

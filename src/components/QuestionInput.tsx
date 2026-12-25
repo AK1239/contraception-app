@@ -1,462 +1,351 @@
-import React, { useMemo } from "react";
-import {
-  View,
-  StyleSheet,
-  TextInput as RNTextInput,
-  Text as RNText,
-  Pressable,
-  Platform,
-} from "react-native";
-import { TextInput, RadioButton, Text } from "react-native-paper";
-import { useTranslation } from "react-i18next";
+import React, { useImperativeHandle, useRef, useState } from "react";
+import { View, StyleSheet, Platform } from "react-native";
+import { TextInput, Text } from "react-native-paper";
+import { CycleDurationsInput } from "./questionnaire/CycleDurationsInput";
 import { DateQuestionInput } from "./questionnaire/DateQuestionInput";
+import { OptionList } from "./questionnaire/OptionList";
+import { YesNoToggle } from "./questionnaire/YesNoToggle";
+import { NumberField, type CompletionReason } from "./shared/NumberField";
 import { Question, AnswerValue } from "../types";
+import type { FocusHandle } from "../types/focus";
 import type { PersonalizationQuestion } from "../constants";
 import { useDesktopLayout } from "../hooks/useDesktopLayout";
+import { toValidDate } from "../utils/dateInput";
+import { formStyles } from "../utils/formStyles";
+import { theme } from "../utils/theme";
+
+/** Lets the first control of a question be focused, whatever type it is. */
+function useQuestionFocus(ref: React.Ref<FocusHandle> | undefined) {
+  /** Text and date controls */
+  const fieldRef = useRef<FocusHandle>(null);
+  /** Choice groups */
+  const groupRef = useRef<View>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => {
+        if (fieldRef.current) {
+          fieldRef.current.focus();
+        } else if (Platform.OS === "web") {
+          (groupRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+        }
+      },
+    }),
+    []
+  );
+
+  return { fieldRef, groupRef };
+}
+
+interface QuestionShellProps {
+  text: string;
+  required?: boolean;
+  /** Read-only statement with no input */
+  isInfo?: boolean;
+  error?: string;
+  children?: React.ReactNode;
+}
+
+/** Card, question text and error shared by every question. */
+function QuestionShell({ text, required, isInfo, error, children }: QuestionShellProps) {
+  const isDesktop = useDesktopLayout();
+  const [isActive, setIsActive] = useState(false);
+
+  return (
+    <View
+      onFocus={() => setIsActive(true)}
+      onBlur={() => setIsActive(false)}
+      style={[
+        formStyles.card,
+        isDesktop && formStyles.cardDesktop,
+        isActive && formStyles.cardActive,
+        !!error && formStyles.cardError,
+      ]}
+    >
+      <Text
+        style={[
+          styles.questionText,
+          isDesktop && styles.questionTextDesktop,
+          isInfo && styles.infoText,
+        ]}
+      >
+        {text}
+        {required && !isInfo && <Text style={styles.requiredAsterisk}> *</Text>}
+      </Text>
+      {children && <View style={styles.inputContainer}>{children}</View>}
+      {!!error && (
+        <Text style={formStyles.errorText} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+interface NumberFieldConfig {
+  key: string;
+  label: string;
+  unit?: string;
+  min?: number;
+  max?: number;
+}
+
+interface NumberFieldGroupProps {
+  fields: NumberFieldConfig[];
+  /** 0 and undefined both mean "not entered" */
+  values: Record<string, number | undefined>;
+  onFieldChange: (key: string, value: number | undefined) => void;
+  onComplete?: (reason: CompletionReason) => void;
+  error?: boolean;
+  ref?: React.Ref<FocusHandle>;
+}
+
+/** Several numbers answering one question; finishing one moves to the next. */
+function NumberFieldGroup({
+  fields,
+  values,
+  onFieldChange,
+  onComplete,
+  error,
+  ref,
+}: NumberFieldGroupProps) {
+  const handles = useRef<(FocusHandle | null)[]>([]);
+  useImperativeHandle(ref, () => ({ focus: () => handles.current[0]?.focus() }), []);
+
+  return (
+    <View style={styles.fieldGroup}>
+      {fields.map((field, index) => (
+        <NumberField
+          key={field.key}
+          ref={(handle) => {
+            handles.current[index] = handle;
+          }}
+          label={field.label}
+          unit={field.unit}
+          min={field.min}
+          max={field.max}
+          value={values[field.key] || undefined}
+          onValueChange={(next) => onFieldChange(field.key, next)}
+          onComplete={(reason) => {
+            const nextField = handles.current[index + 1];
+            if (nextField) nextField.focus();
+            else onComplete?.(reason);
+          }}
+          error={error}
+          style={styles.groupField}
+        />
+      ))}
+    </View>
+  );
+}
+
+// Limits mirror answerValidators; they only decide when an entry is complete
+const BLOOD_PRESSURE_FIELDS: NumberFieldConfig[] = [
+  { key: "systolic", label: "Systolic (top)", unit: "mmHg", min: 60, max: 250 },
+  { key: "diastolic", label: "Diastolic (bottom)", unit: "mmHg", min: 40, max: 150 },
+];
+
+const LIPID_FIELDS: NumberFieldConfig[] = [
+  { key: "ldl", label: "LDL", unit: "mg/dL", min: 0, max: 500 },
+  { key: "hdl", label: "HDL", unit: "mg/dL", min: 0, max: 150 },
+  { key: "cholesterol", label: "Total Cholesterol", unit: "mg/dL", min: 0, max: 500 },
+  { key: "triglyceride", label: "Triglyceride", unit: "mg/dL", min: 0, max: 1000 },
+];
+
+const HEIGHT_WEIGHT_FIELDS: NumberFieldConfig[] = [
+  { key: "height", label: "Height", unit: "cm" },
+  { key: "weight", label: "Weight", unit: "kg" },
+];
 
 interface QuestionInputProps {
   question: Question;
   value: AnswerValue | undefined;
   onValueChange: (value: AnswerValue) => void;
+  /** A typed answer is finished and the form may move on */
+  onComplete?: (reason: CompletionReason) => void;
   error?: string;
+  ref?: React.Ref<FocusHandle>;
 }
 
-export const QuestionInput: React.FC<QuestionInputProps> = ({
+export function QuestionInput({
   question,
   value,
   onValueChange,
+  onComplete,
   error,
-}) => {
-  const { t } = useTranslation();
-  const isDesktop = useDesktopLayout();
-
-  const typeStyles = useMemo(
-    () => ({
-      questionText: {
-        fontSize: isDesktop ? 17 : 14,
-        lineHeight: isDesktop ? 26 : 20,
-      },
-      toggleText: {
-        fontSize: isDesktop ? 16 : 13,
-      },
-      selectOptionText: {
-        fontSize: isDesktop ? 16 : 13,
-      },
-      inputContent: isDesktop ? { fontSize: 16, minHeight: 24 } : undefined,
-    }),
-    [isDesktop]
-  );
+  ref,
+}: QuestionInputProps) {
+  const { fieldRef, groupRef } = useQuestionFocus(ref);
+  // The store treats an undefined answer as "not answered"
+  const clearAnswer = () => onValueChange(undefined as unknown as AnswerValue);
 
   const renderInput = () => {
     switch (question.type) {
       case "yes-no":
         return (
-          <View style={[styles.toggleContainer, isDesktop && styles.toggleContainerDesktop]}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.toggleOption,
-                value === true && styles.toggleOptionActive,
-                pressed && styles.toggleOptionPressed,
-              ]}
-              onPress={() => onValueChange(true)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: value === true }}
-            >
-              <Text
-                style={[
-                  styles.toggleText,
-                  typeStyles.toggleText,
-                  value === true && styles.toggleTextActive,
-                ]}
-              >
-                {t("common.yes")}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.toggleOption,
-                value === false && styles.toggleOptionActive,
-                pressed && styles.toggleOptionPressed,
-              ]}
-              onPress={() => onValueChange(false)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: value === false }}
-            >
-              <Text
-                style={[
-                  styles.toggleText,
-                  typeStyles.toggleText,
-                  value === false && styles.toggleTextActive,
-                ]}
-              >
-                {t("common.no")}
-              </Text>
-            </Pressable>
-          </View>
+          <YesNoToggle
+            ref={groupRef}
+            value={value as boolean | undefined}
+            onValueChange={onValueChange}
+            accessibilityLabel={question.text}
+          />
         );
 
-      case "cycle-durations": {
-        const q = question as import("../types/questionnaire").CycleDurationsQuestion;
-        const MIN_CYCLES = q.minCycles ?? 2;
-        const MAX_CYCLES = q.maxCycles ?? 6;
-        const raw = Array.isArray(value) ? value : [];
-        const durations: number[] = raw.filter((n): n is number => typeof n === "number");
-        const visibleCount = Math.min(MAX_CYCLES, Math.max(MIN_CYCLES, durations.length));
-        const padded = [...durations];
-        while (padded.length < visibleCount) padded.push(0);
-
-        const handleAddMore = () => {
-          if (visibleCount < MAX_CYCLES) {
-            const next = [...padded, 0];
-            onValueChange(next as AnswerValue);
-          }
-        };
-
-        const handleRemoveOptional = (index: number) => {
-          if (index >= MIN_CYCLES && visibleCount > MIN_CYCLES) {
-            const next = padded.filter((_, i) => i !== index);
-            onValueChange(next as AnswerValue);
-          }
-        };
-
-        const canAddMore = MIN_CYCLES < MAX_CYCLES;
-
+      case "cycle-durations":
         return (
-          <View style={styles.cycleDurationsContainer}>
-            <View style={styles.cycleHeader}>
-              <Text style={styles.cycleHeaderText}>Required cycles</Text>
-              <View style={styles.cycleBadge}>
-                <Text style={styles.cycleBadgeText}>Min. {MIN_CYCLES}</Text>
-              </View>
-            </View>
-            <View style={styles.cyclesGrid}>
-              {Array.from({ length: visibleCount }, (_, i) => (
-                <View key={i} style={styles.cycleInputWrapper}>
-                  <View style={styles.cycleInputContainer}>
-                    <RNTextInput
-                      style={[
-                        styles.cycleInput,
-                        padded[i] && padded[i] > 0 ? styles.cycleInputFilled : undefined,
-                      ]}
-                      value={padded[i] && padded[i] > 0 ? String(padded[i]) : ""}
-                      onChangeText={(text) => {
-                        const arr: number[] = [...padded];
-                        const num = text === "" ? 0 : parseFloat(text);
-                        arr[i] = !isNaN(num) ? num : 0;
-                        onValueChange(arr as AnswerValue);
-                      }}
-                      placeholder="--"
-                      placeholderTextColor="#9CA3AF"
-                      keyboardType="numeric"
-                      maxLength={2}
-                    />
-                    <RNText style={styles.cycleDaysLabel}>days</RNText>
-                  </View>
-                  {i < MIN_CYCLES ? (
-                    <RNText style={styles.cycleAsterisk}>*</RNText>
-                  ) : (
-                    <RNText
-                      style={styles.cycleRemoveBtn}
-                      onPress={() => handleRemoveOptional(i)}
-                    >
-                      ✕
-                    </RNText>
-                  )}
-                </View>
-              ))}
-            </View>
-            {canAddMore && visibleCount < MAX_CYCLES && (
-              <RNText style={styles.addMoreBtn} onPress={handleAddMore}>
-                + Add more cycles (optional, up to {MAX_CYCLES})
-              </RNText>
-            )}
-          </View>
+          <CycleDurationsInput
+            ref={fieldRef}
+            question={question}
+            value={value}
+            onValueChange={onValueChange}
+            onComplete={onComplete}
+            error={!!error}
+          />
         );
-      }
 
       case "numeric":
         return (
-          <TextInput
-            mode="outlined"
-            label={question.unit ? `Value (${question.unit})` : "Value"}
-            value={value?.toString() || ""}
-            onChangeText={(text) => {
-              const numValue = parseFloat(text);
-              if (!isNaN(numValue)) {
-                onValueChange(numValue);
-              } else if (text === "") {
-                onValueChange(undefined as any);
-              }
-            }}
-            keyboardType="numeric"
+          <NumberField
+            ref={fieldRef}
+            value={typeof value === "number" ? value : undefined}
+            onValueChange={(next) => (next === undefined ? clearAnswer() : onValueChange(next))}
+            onComplete={onComplete}
+            unit={question.unit}
+            min={question.min}
+            max={question.max}
             error={!!error}
-            contentStyle={typeStyles.inputContent}
-            style={isDesktop ? styles.desktopTextInput : undefined}
+            accessibilityLabel={question.text}
+            style={styles.singleField}
           />
         );
 
       case "select-one":
-        if ("options" in question) {
-          // If no options, treat as read-only info text (no input control)
-          if (!question.options || question.options.length === 0) {
-            return null;
-          }
-          
-          return (
-            <View style={styles.selectGroup}>
-              {question.options.map((option) => {
-                const isSelected = value === option.value;
-                return (
-                  <Pressable
-                    key={option.value}
-                    style={({ pressed }) => [
-                      styles.selectOption,
-                      isSelected && styles.selectOptionActive,
-                      pressed && styles.selectOptionPressed,
-                    ]}
-                    onPress={() => {
-                      // Tapping selected option again clears selection (unselect)
-                      onValueChange(isSelected ? (undefined as any) : option.value);
-                    }}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <View style={styles.selectOptionContent}>
-                      <Text
-                        style={[
-                          styles.selectOptionText,
-                          typeStyles.selectOptionText,
-                          isSelected && styles.selectOptionTextActive,
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                      {isSelected && (
-                        <View style={styles.checkmark}>
-                          <Text style={styles.checkmarkText}>✓</Text>
-                        </View>
-                      )}
-                    </View>
-                  </Pressable>
-                );
-              })}
-              {value != null && (
-                <Text
-                  style={styles.clearSelectionHint}
-                  onPress={() => onValueChange(undefined as any)}
-                >
-                  Clear selection
-                </Text>
-              )}
-            </View>
-          );
-        }
-        return null;
-
-      case "select-multiple":
-        if ("options" in question) {
-          const selectedValues: string[] = Array.isArray(value) ? (value as string[]) : [];
-
-          return (
-            <View style={styles.selectGroup}>
-              {question.options.map((option) => {
-                const isSelected = selectedValues.includes(option.value);
-                return (
-                  <Pressable
-                    key={option.value}
-                    style={({ pressed }) => [
-                      styles.selectOption,
-                      isSelected && styles.selectOptionActive,
-                      pressed && styles.selectOptionPressed,
-                    ]}
-                    onPress={() => {
-                      let newValues: string[];
-                      if (option.value === "none") {
-                        // Selecting "None of the above" clears all other selections
-                        newValues = isSelected ? [] : ["none"];
-                      } else {
-                        // Selecting any real option removes "none" if present
-                        const withoutNone = selectedValues.filter((v) => v !== "none");
-                        newValues = isSelected
-                          ? withoutNone.filter((v) => v !== option.value)
-                          : [...withoutNone, option.value];
-                      }
-                      onValueChange(newValues);
-                    }}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isSelected }}
-                  >
-                    <View style={styles.selectOptionContent}>
-                      <Text
-                        style={[
-                          styles.selectOptionText,
-                          typeStyles.selectOptionText,
-                          isSelected && styles.selectOptionTextActive,
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                      {isSelected && (
-                        <View style={styles.checkmark}>
-                          <Text style={styles.checkmarkText}>✓</Text>
-                        </View>
-                      )}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          );
-        }
-        return null;
-
-      case "blood-pressure":
-        const bpValue = (value as { systolic: number; diastolic: number }) || {
-          systolic: 0,
-          diastolic: 0,
-        };
-
+        // Without options this is a read-only statement
+        if (question.options.length === 0) return null;
         return (
-          <View style={styles.bloodPressureContainer}>
-            <TextInput
-              mode="outlined"
-              label="Systolic (top number)"
-              value={bpValue.systolic && bpValue.systolic > 0 ? bpValue.systolic.toString() : ""}
-              onChangeText={(text) => {
-                const systolic = text === "" ? 0 : parseFloat(text);
-                onValueChange({ ...bpValue, systolic: !isNaN(systolic) ? systolic : 0 });
-              }}
-              keyboardType="numeric"
-              style={styles.bpInput}
-            />
-            <Text style={styles.bpSeparator}>/</Text>
-            <TextInput
-              mode="outlined"
-              label="Diastolic (bottom number)"
-              value={bpValue.diastolic && bpValue.diastolic > 0 ? bpValue.diastolic.toString() : ""}
-              onChangeText={(text) => {
-                const diastolic = text === "" ? 0 : parseFloat(text);
-                onValueChange({ ...bpValue, diastolic: !isNaN(diastolic) ? diastolic : 0 });
-              }}
-              keyboardType="numeric"
-              style={styles.bpInput}
-            />
-          </View>
+          <OptionList
+            ref={groupRef}
+            options={question.options}
+            selected={typeof value === "string" ? [value] : []}
+            // Tapping the selected option again clears it
+            onPress={(option) => (option === value ? clearAnswer() : onValueChange(option))}
+            onClear={clearAnswer}
+            accessibilityLabel={question.text}
+          />
         );
 
-      case "lipid-profile":
-        const lipidValue = (value as {
-          ldl: number;
-          hdl: number;
-          cholesterol: number;
-          triglyceride: number;
-        }) || { ldl: 0, hdl: 0, cholesterol: 0, triglyceride: 0 };
-
+      case "select-multiple": {
+        const selected = Array.isArray(value) ? (value as string[]) : [];
         return (
-          <View style={styles.lipidContainer}>
-            <TextInput
-              mode="outlined"
-              label="LDL (mg/dL)"
-              value={lipidValue.ldl && lipidValue.ldl > 0 ? lipidValue.ldl.toString() : ""}
-              onChangeText={(text) => {
-                const ldl = text === "" ? 0 : parseFloat(text);
-                onValueChange({ ...lipidValue, ldl: !isNaN(ldl) ? ldl : 0 });
-              }}
-              keyboardType="numeric"
-              style={styles.lipidInput}
-            />
-            <TextInput
-              mode="outlined"
-              label="HDL (mg/dL)"
-              value={lipidValue.hdl && lipidValue.hdl > 0 ? lipidValue.hdl.toString() : ""}
-              onChangeText={(text) => {
-                const hdl = text === "" ? 0 : parseFloat(text);
-                onValueChange({ ...lipidValue, hdl: !isNaN(hdl) ? hdl : 0 });
-              }}
-              keyboardType="numeric"
-              style={styles.lipidInput}
-            />
-            <TextInput
-              mode="outlined"
-              label="Total Cholesterol (mg/dL)"
-              value={lipidValue.cholesterol && lipidValue.cholesterol > 0 ? lipidValue.cholesterol.toString() : ""}
-              onChangeText={(text) => {
-                const cholesterol = text === "" ? 0 : parseFloat(text);
-                onValueChange({ ...lipidValue, cholesterol: !isNaN(cholesterol) ? cholesterol : 0 });
-              }}
-              keyboardType="numeric"
-              style={styles.lipidInput}
-            />
-            <TextInput
-              mode="outlined"
-              label="Triglyceride (mg/dL)"
-              value={lipidValue.triglyceride && lipidValue.triglyceride > 0 ? lipidValue.triglyceride.toString() : ""}
-              onChangeText={(text) => {
-                const triglyceride = text === "" ? 0 : parseFloat(text);
-                onValueChange({ ...lipidValue, triglyceride: !isNaN(triglyceride) ? triglyceride : 0 });
-              }}
-              keyboardType="numeric"
-              style={styles.lipidInput}
-            />
-          </View>
-        );
-
-      case "date": {
-        const maxDate: Date =
-          "maxDate" in question && question.maxDate ? question.maxDate : new Date();
-        const minDate: Date =
-          "minDate" in question && question.minDate
-            ? question.minDate
-            : new Date("1900-01-01");
-        const selectedDate = value ? new Date(value as string | number | Date) : undefined;
-
-        return (
-          <DateQuestionInput
-            value={selectedDate}
-            onValueChange={onValueChange}
-            minDate={minDate}
-            maxDate={maxDate}
+          <OptionList
+            ref={groupRef}
+            multiple
+            options={question.options}
+            selected={selected}
+            onPress={(option) => {
+              const isSelected = selected.includes(option);
+              if (option === "none") {
+                // "None of the above" replaces every other selection
+                onValueChange(isSelected ? [] : ["none"]);
+                return;
+              }
+              const others = selected.filter((v) => v !== "none" && v !== option);
+              onValueChange(isSelected ? others : [...others, option]);
+            }}
+            accessibilityLabel={question.text}
           />
         );
       }
+
+      case "blood-pressure": {
+        const reading = {
+          systolic: 0,
+          diastolic: 0,
+          ...(value as { systolic: number; diastolic: number } | undefined),
+        };
+        return (
+          <NumberFieldGroup
+            ref={fieldRef}
+            fields={BLOOD_PRESSURE_FIELDS}
+            values={reading}
+            onFieldChange={(key, next) => onValueChange({ ...reading, [key]: next ?? 0 })}
+            onComplete={onComplete}
+            error={!!error}
+          />
+        );
+      }
+
+      case "lipid-profile": {
+        const profile = {
+          ldl: 0,
+          hdl: 0,
+          cholesterol: 0,
+          triglyceride: 0,
+          ...(value as
+            | { ldl: number; hdl: number; cholesterol: number; triglyceride: number }
+            | undefined),
+        };
+        return (
+          <NumberFieldGroup
+            ref={fieldRef}
+            fields={LIPID_FIELDS}
+            values={profile}
+            onFieldChange={(key, next) => onValueChange({ ...profile, [key]: next ?? 0 })}
+            onComplete={onComplete}
+            error={!!error}
+          />
+        );
+      }
+
+      case "date":
+        return (
+          <View style={styles.singleField}>
+            <DateQuestionInput
+              ref={fieldRef}
+              value={toValidDate(value)}
+              onValueChange={onValueChange}
+              minDate={question.minDate ?? new Date(1900, 0, 1)}
+              maxDate={question.maxDate ?? new Date()}
+              accessibilityLabel={question.text}
+              error={!!error}
+            />
+          </View>
+        );
 
       default:
         return (
           <TextInput
             mode="outlined"
-            label="Answer"
             value={value?.toString() || ""}
-            onChangeText={(text) => onValueChange(text)}
+            onChangeText={(text: string) => onValueChange(text)}
             error={!!error}
           />
         );
     }
   };
 
-  // Check if this is a read-only info question (select-one with no options)
-  const isReadOnlyInfo = question.type === "select-one" && 
-    "options" in question && 
-    (!question.options || question.options.length === 0);
-
   return (
-    <View style={[styles.container, isDesktop && styles.containerDesktop]}>
-      <Text
-        variant="bodyLarge"
-        style={[
-          isReadOnlyInfo ? styles.infoText : styles.questionText,
-          typeStyles.questionText,
-        ]}
-      >
-        {question.text}
-        {question.required && <Text style={styles.requiredAsterisk}> *</Text>}
-      </Text>
-      <View style={styles.inputContainer}>{renderInput()}</View>
-      {error && <Text style={styles.errorText}>{error}</Text>}
-    </View>
+    <QuestionShell
+      text={question.text}
+      required={question.required}
+      isInfo={question.type === "select-one" && question.options.length === 0}
+      error={error}
+    >
+      {renderInput()}
+    </QuestionShell>
   );
+}
+
+/** Stored frequency values mapped back to their option text */
+const FREQUENCY_LABELS: Record<string, string> = {
+  daily: "Every day",
+  "every-3-weeks": "Every 3 weeks",
+  "every-3-months": "Every 3 months",
+  "every-3-years": "Every 3 years",
+  "every-8-years": "Every 8 years",
 };
 
-// Personalization Input Component
 interface PersonalizationInputProps {
   question: PersonalizationQuestion;
   value?: AnswerValue;
@@ -470,123 +359,53 @@ export const PersonalizationInput: React.FC<PersonalizationInputProps> = ({
   onValueChange,
   error,
 }) => {
-  // Helper function to get the display value from stored value for frequency questions
-  const getDisplayValue = (storedValue: any): string | undefined => {
-    if (question.id === "preferredFrequency" && typeof storedValue === "string") {
-      // Reverse mapping from stored value to display value
-      const reverseMapping: Record<string, string> = {
-        daily: "Every day",
-        "every-3-weeks": "Every 3 weeks",
-        "every-3-months": "Every 3 months",
-        "every-3-years": "Every 3 years",
-        "every-8-years": "Every 8 years",
-      };
-      return reverseMapping[storedValue] || storedValue;
-    }
-    return storedValue;
-  };
-
   const renderInput = () => {
     switch (question.type) {
       case "yes-no":
         return (
-          <View style={styles.radioGroup}>
-            <View style={styles.radioOption}>
-              <RadioButton
-                value="yes"
-                status={value === true ? "checked" : "unchecked"}
-                onPress={() => onValueChange(true)}
-                color="#6D28D9"
-                uncheckedColor="#6B7280"
-              />
-              <Text style={styles.radioLabel}>Yes</Text>
-            </View>
-            <View style={styles.radioOption}>
-              <RadioButton
-                value="no"
-                status={value === false ? "checked" : "unchecked"}
-                onPress={() => onValueChange(false)}
-                color="#6D28D9"
-                uncheckedColor="#6B7280"
-              />
-              <Text style={styles.radioLabel}>No</Text>
-            </View>
-          </View>
+          <YesNoToggle
+            value={value as boolean | undefined}
+            onValueChange={onValueChange}
+            accessibilityLabel={question.text}
+          />
         );
 
       case "height-weight": {
-        const hw = (value as { height?: number; weight?: number }) || {};
+        const measurements = (value as { height?: number; weight?: number } | undefined) ?? {};
         return (
-          <View style={styles.heightWeightContainer}>
-            <TextInput
-              mode="outlined"
-              label="Height (cm)"
-              value={hw.height ? String(hw.height) : ""}
-              onChangeText={(t) => {
-                const h = parseFloat(t);
-                onValueChange({
-                  height: !isNaN(h) ? h : undefined,
-                  weight: hw.weight,
-                });
-              }}
-              keyboardType="numeric"
-              style={styles.heightWeightInput}
-            />
-            <TextInput
-              mode="outlined"
-              label="Weight (kg)"
-              value={hw.weight ? String(hw.weight) : ""}
-              onChangeText={(t) => {
-                const w = parseFloat(t);
-                onValueChange({
-                  height: hw.height,
-                  weight: !isNaN(w) ? w : undefined,
-                });
-              }}
-              keyboardType="numeric"
-              style={styles.heightWeightInput}
-            />
-          </View>
+          <NumberFieldGroup
+            fields={HEIGHT_WEIGHT_FIELDS}
+            values={measurements}
+            onFieldChange={(key, next) => onValueChange({ ...measurements, [key]: next })}
+            error={!!error}
+          />
         );
       }
 
-      case "select-one":
-        const displayValue = getDisplayValue(value);
-
+      case "select-one": {
+        const selected =
+          question.id === "preferredFrequency" && typeof value === "string"
+            ? FREQUENCY_LABELS[value] ?? value
+            : value;
         return (
-          <View style={styles.radioGroup}>
-            {question.options?.map((option: string, index: number) => (
-              <View key={index} style={styles.radioOption}>
-                <RadioButton
-                  value={option}
-                  status={displayValue === option ? "checked" : "unchecked"}
-                  onPress={() => onValueChange(option)}
-                  color="#6D28D9"
-                  uncheckedColor="#6B7280"
-                />
-                <Text style={styles.radioLabel}>{option}</Text>
-              </View>
-            ))}
-          </View>
+          <OptionList
+            options={(question.options ?? []).map((option) => ({ value: option, label: option }))}
+            selected={typeof selected === "string" ? [selected] : []}
+            onPress={onValueChange}
+            accessibilityLabel={question.text}
+          />
         );
+      }
 
       case "numeric":
         return (
-          <TextInput
-            mode="outlined"
-            value={value?.toString() || ""}
-            onChangeText={(text) => {
-              const numValue = parseFloat(text);
-              if (!isNaN(numValue)) {
-                onValueChange(numValue);
-              } else if (text === "") {
-                onValueChange("");
-              }
-            }}
-            keyboardType="decimal-pad"
+          <NumberField
+            value={typeof value === "number" ? value : undefined}
+            onValueChange={(next) => onValueChange(next ?? "")}
             placeholder={`Enter BMI (${question.validation?.min}-${question.validation?.max})`}
-            style={styles.textInput}
+            accessibilityLabel={question.text}
             error={!!error}
+            style={styles.singleField}
           />
         );
 
@@ -596,320 +415,47 @@ export const PersonalizationInput: React.FC<PersonalizationInputProps> = ({
   };
 
   return (
-    <View style={styles.container}>
-      <Text variant="titleMedium" style={styles.questionText}>
-        {question.text}
-      </Text>
+    <QuestionShell text={question.text} error={error}>
       {renderInput()}
-      {error && (
-        <Text variant="bodySmall" style={styles.errorText}>
-          {error}
-        </Text>
-      )}
-    </View>
+    </QuestionShell>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
   questionText: {
-    fontSize: 14,
-    color: "#111827",
-    lineHeight: 20,
-    fontWeight: "700",
-    fontFamily: "PlusJakartaSans_700Bold",
-    marginBottom: 2,
+    ...theme.fonts.bold,
+    fontSize: 15,
+    lineHeight: 22,
+    color: theme.colors.textPrimary,
+  },
+  questionTextDesktop: {
+    fontSize: 17,
+    lineHeight: 26,
   },
   infoText: {
-    fontSize: 14,
+    ...theme.fonts.regular,
     color: "#374151",
-    lineHeight: 22,
-    fontWeight: "400",
-    fontFamily: "PlusJakartaSans_400Regular",
-    marginBottom: 2,
   },
   requiredAsterisk: {
-    color: "#EF4444",
-    fontSize: 14,
-  },
-  requiredText: {
-    fontSize: 11,
-    color: "#6B7280",
-    marginBottom: 12,
+    color: theme.colors.error,
   },
   inputContainer: {
-    marginTop: 12,
+    marginTop: 14,
   },
-  // Modern toggle for yes/no questions
-  containerDesktop: {
-    padding: 20,
-  },
-  desktopTextInput: {
-    backgroundColor: "#FFFFFF",
-  },
-  toggleContainer: {
-    flexDirection: "row",
-    gap: 8,
-    backgroundColor: "#F3F4F6",
-    padding: 4,
-    borderRadius: 10,
-  },
-  toggleContainerDesktop: {
+  singleField: {
+    width: "100%",
     maxWidth: 360,
   },
-  toggleOption: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: "transparent",
-    alignItems: "center",
-    ...(Platform.OS === "web" ? { cursor: "pointer" as const } : {}),
-  },
-  toggleOptionActive: {
-    backgroundColor: "#6D28D9",
-    shadowColor: "#6D28D9",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  toggleOptionPressed: {
-    opacity: 0.85,
-  },
-  toggleText: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: "#6B7280",
-  },
-  toggleTextActive: {
-    color: "#FFFFFF",
-    fontWeight: "600",
-  },
-  // Modern select options
-  selectGroup: {
-    gap: 8,
-  },
-  selectOption: {
-    backgroundColor: "#F9FAFB",
-    borderWidth: 1.5,
-    borderColor: "#E5E7EB",
-    borderRadius: 12,
-    padding: 14,
-    minHeight: 50,
-    ...(Platform.OS === "web" ? { cursor: "pointer" as const } : {}),
-  },
-  selectOptionActive: {
-    backgroundColor: "#EDE9FE",
-    borderColor: "#6D28D9",
-  },
-  selectOptionPressed: {
-    opacity: 0.9,
-  },
-  selectOptionContent: {
+  fieldGroup: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  selectOptionText: {
-    fontSize: 13,
-    color: "#374151",
-    fontWeight: "500",
-    flex: 1,
-  },
-  selectOptionTextActive: {
-    color: "#6D28D9",
-    fontWeight: "600",
-  },
-  checkmark: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: "#6D28D9",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkmarkText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "bold",
-  },
-  clearSelectionHint: {
-    marginTop: 8,
-    fontSize: 12,
-    color: "#6B7280",
-    fontStyle: "italic",
-  },
-  radioGroup: {
-    gap: 8,
-  },
-  radioItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 8,
-  },
-  radioLabel: {
-    marginLeft: 8,
-    fontSize: 13,
-    color: "#374151",
-  },
-  checkboxGroup: {
-    gap: 8,
-  },
-  checkboxItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: "#F9FAFB",
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  bloodPressureContainer: {
-    flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 12,
   },
-  bpInput: {
-    flex: 1,
-  },
-  bpSeparator: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#9CA3AF",
-  },
-  cycleDurationsContainer: {
-    marginTop: 8,
-  },
-  cycleHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-    gap: 8,
-  },
-  cycleHeaderText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#374151',
-  },
-  cycleBadge: {
-    backgroundColor: '#EDE9FE',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  cycleBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#6D28D9',
-  },
-  cycleRemoveBtn: {
-    color: '#9CA3AF',
-    fontSize: 14,
-    marginLeft: 4,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-  },
-  addMoreBtn: {
-    marginTop: 12,
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#6D28D9',
-    fontFamily: 'PlusJakartaSans_600SemiBold',
-  },
-  cyclesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    justifyContent: 'space-between',
-  },
-  cycleInputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '47%',
-    minWidth: 140,
-    flexGrow: 0,
-    flexShrink: 0,
-  },
-  cycleInputContainer: {
-    flex: 1,
-    position: 'relative',
-  },
-  cycleInput: {
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 16,
-    paddingBottom: 20,
-    fontSize: 18,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    backgroundColor: '#F9FAFB',
-    color: '#1F2937',
-  },
-  cycleInputFilled: {
-    borderColor: '#6D28D9',
-    backgroundColor: '#fff',
-  },
-  cycleDaysLabel: {
-    position: 'absolute',
-    bottom: 2,
-    right: 8,
-    fontSize: 9,
-    color: '#9CA3AF',
-  },
-  cycleAsterisk: {
-    color: '#EF4444',
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginLeft: 4,
-  },
-  cycleDurationInput: {
-    marginBottom: 4,
-  },
-  lipidContainer: {
-    gap: 12,
-  },
-  lipidInput: {
-    marginBottom: 6,
-  },
-  errorText: {
-    color: "#EF4444",
-    fontSize: 11,
-    marginTop: 8,
-    fontWeight: "500",
-  },
-  radioOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 8,
-  },
-  heightWeightContainer: {
-    gap: 10,
-  },
-  heightWeightInput: {
-    marginBottom: 6,
-  },
-  textInput: {
-    marginBottom: 12,
-  },
-  required: {
-    fontSize: 11,
-    color: "#6B7280",
-    marginLeft: 8,
+  groupField: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 200,
+    minWidth: 0,
   },
 });

@@ -1,5 +1,5 @@
-import React, { useRef, useCallback, useState, useLayoutEffect } from "react";
-import { View, StyleSheet, ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from "react-native";
+import React, { useRef, useEffect, useState, useLayoutEffect } from "react";
+import { Platform, View, StyleSheet, ScrollView } from "react-native";
 import { Text } from "react-native-paper";
 import { useTranslation } from "react-i18next";
 import type { SectionQuestion } from "../../types/sections";
@@ -10,6 +10,9 @@ import { SectionQuestionInput } from "./SectionQuestionInput";
 import { CheckboxGroup } from "./CheckboxGroup";
 import { theme } from "../../utils/theme";
 import { useDesktopLayout } from "../../hooks/useDesktopLayout";
+import { formStyles } from "../../utils/formStyles";
+import type { FocusHandle } from "../../types/focus";
+import type { CompletionReason } from "../shared/NumberField";
 
 /**
  * Collapses a flat list of visible questions into renderable "rows":
@@ -44,6 +47,29 @@ function buildRows(questions: SectionQuestion[]): QuestionRow[] {
   return rows;
 }
 
+const rowKey = (row: QuestionRow) =>
+  row.kind === "group" ? row.groupKey : row.question.id;
+
+/** Read-only statements are select-one questions with no options. */
+const isInfoRow = (row: QuestionRow) =>
+  row.kind === "single" &&
+  row.question.type === "select-one" &&
+  !row.question.metadata?.options?.length;
+
+/** Whether the row still needs an answer. Grouped tick boxes start out as `false`. */
+function isRowUnanswered(row: QuestionRow, answers: AnswerState): boolean {
+  if (row.kind === "group") return row.questions.every((q) => !answers[q.id]);
+  const value = answers[row.question.id];
+  return value === undefined || value === null || value === "";
+}
+
+/** Lets the selected state show before the form moves on. */
+const SELECTION_DELAY = 150;
+const SCROLL_DURATION = 350;
+const SCROLL_OFFSET = 20;
+
+const NO_ERRORS: Record<string, string> = {};
+
 /** Section-like shape for questionnaire pages (supports both MEC and FAB sections) */
 export interface SectionPageSection {
   key?: string;
@@ -63,180 +89,203 @@ interface SectionPageProps {
 /**
  * Renders an entire questionnaire section on one page.
  * All questions in the section are shown with conditional visibility.
+ *
+ * Finishing an answer moves to the next question: immediately for single
+ * choices and dates, on Enter or at full length for numbers. Questions that
+ * take several answers never move on by themselves, and changing an earlier
+ * answer stays put unless the next question is still open.
  */
 export function SectionPage({
   section,
   answers,
   onAnswerChange,
-  errors = {},
+  errors = NO_ERRORS,
   topContent,
 }: SectionPageProps) {
   const { t } = useTranslation();
   const isDesktop = useDesktopLayout();
   const visibleQuestions = getVisibleSectionQuestions(section.questions, answers);
+  // A select-one without options is an information panel, not a question
+  const questionCount = visibleQuestions.filter(
+    (question) => !(question.type === "select-one" && question.metadata?.options?.length === 0)
+  ).length;
   const scrollViewRef = useRef<ScrollView>(null);
-  const questionViewRefs = useRef<Map<string, View>>(new Map());
-  const [viewportInfo, setViewportInfo] = useState({ scrollY: 0, height: 0 });
-  const mountTimeRef = useRef<number>(Date.now());
+  const contentRef = useRef<View>(null);
+  const rowViews = useRef<Map<string, View>>(new Map());
+  const rowInputs = useRef<Map<string, FocusHandle>>(new Map());
+  const viewport = useRef({ scrollY: 0, height: 0 });
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [editedIds, setEditedIds] = useState<ReadonlySet<string>>(new Set());
 
-  // Ensure scroll starts at top when section mounts (prevents auto-scroll-to-bottom from CheckboxGroup init)
+  // Timers outlive the render that started them, so they read answers from here
+  const latest = useRef({ answers, questions: section.questions });
+  useLayoutEffect(() => {
+    latest.current = { answers, questions: section.questions };
+  });
+
+  // Start each section at the top
   const sectionId = section.key ?? section.title;
   useLayoutEffect(() => {
-    mountTimeRef.current = Date.now();
     scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+    return () => clearTimeout(advanceTimer.current);
   }, [sectionId]);
 
-  // Track scroll position and viewport height
-  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const scrollY = event.nativeEvent.contentOffset.y;
-    const height = event.nativeEvent.layoutMeasurement.height;
-    setViewportInfo({ scrollY, height });
-  }, []);
+  /** Calls back with the row's top edge in scroll-content coordinates. */
+  const measureRow = (key: string, onMeasured: (y: number) => void) => {
+    const view = rowViews.current.get(key);
+    if (view && contentRef.current) {
+      view.measureLayout(contentRef.current, (_x, y) => onMeasured(y));
+    }
+  };
 
-  // Auto-scroll to next question after answering (with smart logic)
-  const handleAnswerChange = useCallback(
-    (questionId: string, value: AnswerValue) => {
-      onAnswerChange(questionId, value);
+  const scrollToY = (y: number) =>
+    scrollViewRef.current?.scrollTo({ y: Math.max(0, y - SCROLL_OFFSET), animated: true });
 
-      // Skip auto-scroll during initial mount period (CheckboxGroup initializes unanswered questions
-      // on mount, which would trigger scroll-to-bottom for sections with grouped questions)
-      const timeSinceMount = Date.now() - mountTimeRef.current;
-      if (timeSinceMount < 400) return;
+  // A failed validation brings the first problem into view
+  useEffect(() => {
+    setEditedIds(new Set());
+    const { answers: current, questions } = latest.current;
+    const firstInvalid = buildRows(getVisibleSectionQuestions(questions, current)).find((row) =>
+      row.kind === "group"
+        ? row.questions.some((q) => errors[q.id])
+        : errors[row.question.id]
+    );
+    if (firstInvalid) measureRow(rowKey(firstInvalid), scrollToY);
+  }, [errors]);
 
-      // Find the current question index in the CURRENT visible questions
-      const currentIndex = visibleQuestions.findIndex((q) => q.id === questionId);
-      
-      if (currentIndex >= 0) {
-        const currentQuestion = visibleQuestions[currentIndex];
-        
-        // Don't auto-scroll for numeric/date/cycle inputs - let user finish typing/selecting
-        if (currentQuestion.type === "numeric" || currentQuestion.type === "date" || currentQuestion.type === "cycle-durations") {
+  const advanceFrom = (questionId: string, delay: number, force = false) => {
+    clearTimeout(advanceTimer.current);
+    advanceTimer.current = setTimeout(() => {
+      // Read now, not when scheduled: the answer may have revealed follow-ups
+      const { answers: current, questions } = latest.current;
+      const rows = buildRows(getVisibleSectionQuestions(questions, current));
+      const index = rows.findIndex((row) => rowKey(row) === questionId);
+      if (index < 0) return;
+      const next = rows[index + 1];
+      const target = rows.slice(index + 1).find((row) => !isInfoRow(row));
+      if (!next || !target) return;
+      if (!force && !isRowUnanswered(target, current)) return;
+
+      const focusTarget = () => rowInputs.current.get(rowKey(target))?.focus();
+
+      measureRow(rowKey(next), (y) => {
+        const { scrollY, height } = viewport.current;
+        // Already comfortably in the upper part of the screen
+        if (y <= scrollY + height * 0.6) {
+          focusTarget();
           return;
         }
-        
-        // Calculate what the NEW visible questions will be after this answer is applied
-        // This is crucial for detecting follow-up questions that appear due to this answer
-        const updatedAnswers = { ...answers, [questionId]: value };
-        const newVisibleQuestions = getVisibleSectionQuestions(section.questions, updatedAnswers);
-        
-        // Find the current question in the NEW visible questions list
-        const newCurrentIndex = newVisibleQuestions.findIndex((q) => q.id === questionId);
-        
-        // If there's a next question in the NEW list, scroll to it
-        if (newCurrentIndex >= 0 && newCurrentIndex < newVisibleQuestions.length - 1) {
-          const nextQuestion = newVisibleQuestions[newCurrentIndex + 1];
-          
-          setTimeout(() => {
-            const nextView = questionViewRefs.current.get(nextQuestion.id);
-            if (nextView && scrollViewRef.current) {
-              nextView.measureLayout(
-                // @ts-ignore - measureLayout types are incomplete
-                scrollViewRef.current.getNativeScrollRef?.() || scrollViewRef.current,
-                (_x, y) => {
-                  // Only scroll if next question is in the bottom portion of the viewport or below it
-                  // This prevents unnecessary scrolling when the next question is already visible at the top/middle
-                  const scrollThreshold = viewportInfo.scrollY + viewportInfo.height * 0.6; // Bottom 40% of screen
-                  
-                  // Scroll only if the next question is below the threshold (not already visible in top/middle)
-                  if (y > scrollThreshold) {
-                    scrollViewRef.current?.scrollTo({
-                      y: y - 20, // Scroll with 20px offset from top
-                      animated: true,
-                    });
-                  }
-                },
-                () => {
-                  // Fallback if measureLayout fails
-                  console.warn("Could not measure question layout for auto-scroll");
-                }
-              );
-            }
-          }, 150); // Small delay to allow state update and DOM rendering
-        }
-      }
-    },
-    [onAnswerChange, visibleQuestions, viewportInfo, answers, section.questions]
-  );
+        scrollToY(y);
+        // Focus after scrolling so the calendar opens in the right place,
+        // unless the user has moved somewhere else in the meantime
+        const focused = Platform.OS === "web" ? document.activeElement : null;
+        advanceTimer.current = setTimeout(() => {
+          if (Platform.OS === "web" && document.activeElement !== focused) return;
+          focusTarget();
+        }, SCROLL_DURATION);
+      });
+    }, delay);
+  };
+
+  const handleAnswerChange = (question: SectionQuestion, value: AnswerValue) => {
+    clearTimeout(advanceTimer.current);
+    onAnswerChange(question.id, value);
+    if (errors[question.id]) setEditedIds((ids) => new Set(ids).add(question.id));
+
+    const isSingleChoice =
+      question.type === "yes-no" || question.type === "select-one" || question.type === "date";
+    if (isSingleChoice && value !== undefined) advanceFrom(question.id, SELECTION_DELAY);
+  };
+
+  const handleComplete = (question: SectionQuestion, reason: CompletionReason) =>
+    advanceFrom(question.id, 0, reason === "enter");
+
+  const registerRow = (key: string) => (view: View | null) => {
+    if (view) rowViews.current.set(key, view);
+    else rowViews.current.delete(key);
+  };
+
+  const registerInput = (key: string) => (handle: FocusHandle | null) => {
+    if (handle) rowInputs.current.set(key, handle);
+    else rowInputs.current.delete(key);
+  };
+
+  /** Hide an error once its question has been edited; Next validates again. */
+  const errorFor = (questionId: string) =>
+    editedIds.has(questionId) ? undefined : errors[questionId];
 
   return (
     <ScrollView
       ref={scrollViewRef}
       style={styles.container}
-      contentContainerStyle={[
-        styles.content,
-        isDesktop && styles.contentDesktop,
-      ]}
+      contentContainerStyle={[styles.content, isDesktop && styles.contentDesktop]}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
-      onScroll={handleScroll}
+      onLayout={(event) => {
+        viewport.current.height = event.nativeEvent.layout.height;
+      }}
+      onScroll={(event) => {
+        viewport.current.scrollY = event.nativeEvent.contentOffset.y;
+      }}
       scrollEventThrottle={16}
     >
-      {topContent}
-      <View style={styles.header}>
-        <Text
-          variant="titleLarge"
-          style={[styles.title, isDesktop && styles.titleDesktop]}
-        >
-          {section.title}
-        </Text>
-        <View style={styles.questionCountBadge}>
-          <Text variant="labelSmall" style={styles.questionCountText}>
-            {visibleQuestions.length === 1
-              ? t("questionnaire.questionCount", { count: visibleQuestions.length })
-              : t("questionnaire.questionCountPlural", { count: visibleQuestions.length })}
-          </Text>
+      <View ref={contentRef} style={formStyles.column}>
+        {topContent}
+        <View style={styles.header}>
+          <Text style={[styles.title, isDesktop && styles.titleDesktop]}>{section.title}</Text>
+          {questionCount > 0 && (
+            <View style={styles.questionCountBadge}>
+              <Text style={styles.questionCountText}>
+                {questionCount === 1
+                  ? t("questionnaire.questionCount", { count: questionCount })
+                  : t("questionnaire.questionCountPlural", { count: questionCount })}
+              </Text>
+            </View>
+          )}
         </View>
-      </View>
 
-      <View style={styles.questionsContainer}>
-        {buildRows(visibleQuestions).map((row) => {
-          if (row.kind === "group") {
-            return (
-              <View
-                key={row.groupKey}
-                ref={(ref) => {
-                  // Register the first question of the group so auto-scroll works
-                  const firstId = row.questions[0]?.id;
-                  if (firstId) {
-                    if (ref) {
-                      questionViewRefs.current.set(firstId, ref);
-                    } else {
-                      questionViewRefs.current.delete(firstId);
+        <View style={styles.questionsContainer}>
+          {buildRows(visibleQuestions).map((row) => {
+            const key = rowKey(row);
+            if (row.kind === "group") {
+              return (
+                <View key={key} ref={registerRow(key)}>
+                  <CheckboxGroup
+                    ref={(view) =>
+                      registerInput(key)(
+                        view && {
+                          focus: () => {
+                            if (Platform.OS === "web") {
+                              (view as unknown as HTMLElement).focus({ preventScroll: true });
+                            }
+                          },
+                        }
+                      )
                     }
-                  }
-                }}
-              >
-                <CheckboxGroup
-                  questions={row.questions}
-                  answers={answers}
-                  onAnswerChange={(qId, value) => handleAnswerChange(qId, value)}
-                  errors={errors}
+                    questions={row.questions}
+                    answers={answers}
+                    onAnswerChange={onAnswerChange}
+                    errors={errors}
+                  />
+                </View>
+              );
+            }
+
+            const { question } = row;
+            return (
+              <View key={key} ref={registerRow(key)}>
+                <SectionQuestionInput
+                  ref={registerInput(key)}
+                  question={question}
+                  value={answers[question.id] as AnswerValue | undefined}
+                  onValueChange={(value) => handleAnswerChange(question, value)}
+                  onComplete={(reason) => handleComplete(question, reason)}
+                  error={errorFor(question.id)}
                 />
               </View>
             );
-          }
-
-          const question = row.question;
-          return (
-            <View
-              key={question.id}
-              ref={(ref) => {
-                if (ref) {
-                  questionViewRefs.current.set(question.id, ref);
-                } else {
-                  questionViewRefs.current.delete(question.id);
-                }
-              }}
-            >
-              <SectionQuestionInput
-                question={question}
-                value={answers[question.id] as AnswerValue | undefined}
-                onValueChange={(value) => handleAnswerChange(question.id, value)}
-                error={errors[question.id]}
-              />
-            </View>
-          );
-        })}
+          })}
+        </View>
       </View>
     </ScrollView>
   );
@@ -245,48 +294,45 @@ export function SectionPage({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: theme.colors.formBackground,
     minHeight: 200,
   },
   content: {
     padding: 16,
-    paddingBottom: 120,
+    paddingBottom: 48,
   },
   contentDesktop: {
     paddingHorizontal: 32,
-    paddingTop: 24,
-    maxWidth: 840,
-    width: "100%",
-    alignSelf: "center",
+    paddingTop: 28,
   },
   header: {
-    marginBottom: 20,
+    marginBottom: 18,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 8,
+    gap: 12,
   },
   title: {
-    color: theme.colors.textPrimary,
-    fontWeight: theme.typography.fontWeight.bold,
-    fontSize: 18,
+    ...theme.fonts.bold,
     flex: 1,
+    fontSize: 19,
+    lineHeight: 26,
+    color: theme.colors.textPrimary,
   },
   titleDesktop: {
     fontSize: 24,
     lineHeight: 32,
   },
   questionCountBadge: {
-    backgroundColor: "#EDE9FE",
+    backgroundColor: theme.colors.primarySoft,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
+    paddingVertical: 5,
+    borderRadius: theme.borderRadius.xl,
   },
   questionCountText: {
-    color: "#6D28D9",
-    fontSize: 11,
-    fontWeight: "600",
+    ...theme.fonts.semiBold,
+    fontSize: 12,
+    color: theme.colors.primary,
   },
   questionsContainer: {
     gap: 12,

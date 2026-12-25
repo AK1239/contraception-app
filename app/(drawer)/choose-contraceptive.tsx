@@ -2,7 +2,6 @@ import React, { useEffect, useCallback, useState } from "react";
 import { View, StyleSheet, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { useDispatch, useSelector } from "react-redux";
-import { Button } from "react-native-paper";
 import { useTranslation } from "react-i18next";
 import { RootState } from "../../src/store";
 import {
@@ -17,6 +16,7 @@ import {
 import { useTranslatedSections } from "../../src/hooks/useTranslatedSections";
 import { SectionPage, MECInfoBox } from "../../src/components/questionnaire";
 import { SectionNavigator } from "../../src/components/questionnaire/SectionNavigator";
+import { StepNavigator } from "../../src/components/shared/StepNavigator";
 import { MECResults } from "../../src/components/results";
 import { createRulesEngine } from "../../src/engine/rulesEngine";
 import { ALL_RULES } from "../../src/rules";
@@ -29,6 +29,7 @@ import {
 } from "../../src/utils/sectionNavigation";
 import { useSectionValidation } from "../../src/hooks/useSectionValidation";
 import { getVisibleSectionQuestions } from "../../src/utils/sectionQuestionVisibility";
+import { formStyles } from "../../src/utils/formStyles";
 import type { AnswerValue } from "../../src/types/questionnaire";
 import type { AnswerState } from "../../src/types/rules";
 
@@ -168,21 +169,15 @@ export default function ChooseContraceptiveScreen() {
           contentContainerStyle={styles.introContent}
           showsVerticalScrollIndicator={false}
         >
-          <MECInfoBox />
+          <View style={formStyles.column}>
+            <MECInfoBox />
+          </View>
         </ScrollView>
-        <View style={styles.introFooter}>
-          <Button
-            mode="contained"
-            onPress={() => setShowIntro(false)}
-            style={styles.getStartedButton}
-            labelStyle={styles.getStartedLabel}
-            buttonColor="#6D28D9"
-            icon="arrow-right"
-            contentStyle={{ flexDirection: "row-reverse" }}
-          >
-            {t("mec.getStarted")}
-          </Button>
-        </View>
+        <StepNavigator
+          nextLabel={t("mec.getStarted")}
+          nextIcon="arrow-right"
+          onNext={() => setShowIntro(false)}
+        />
       </View>
     );
   }
@@ -227,26 +222,5 @@ const styles = StyleSheet.create({
   introContent: {
     padding: 16,
     paddingBottom: 8,
-  },
-  introFooter: {
-    padding: 16,
-    paddingBottom: 24,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  getStartedButton: {
-    borderRadius: 10,
-    elevation: 0,
-  },
-  getStartedLabel: {
-    fontSize: 15,
-    fontWeight: "700",
-    paddingVertical: 4,
   },
 });

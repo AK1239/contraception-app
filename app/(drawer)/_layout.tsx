@@ -102,6 +102,16 @@ export default function DrawerLayout() {
         }}
       />
       
+      {/* Emergency Contraception Safety Assessment */}
+      <Drawer.Screen
+        name="ecp-safety"
+        options={{
+          drawerItemStyle: { display: "none" },
+          drawerLabel: "Emergency Contraception Safety",
+          title: "Emergency Contraception Safety",
+        }}
+      />
+
       {/* WHO MEC Questionnaire - Choose Your Contraceptive */}
       <Drawer.Screen
         name="choose-contraceptive"
