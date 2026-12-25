@@ -96,6 +96,18 @@
             console.error("Service Worker registration failed:", error);
           });
         });
+
+        // A new worker replacing an old one means a new version is ready; the page
+        // keeps running the old one until it reloads. The first ever install has no
+        // previous controller and is not an update. UpdateBanner.web.tsx listens.
+        let hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (hadController) {
+            window.__appUpdateReady = true;
+            window.dispatchEvent(new Event("app-update-ready"));
+          }
+          hadController = true;
+        });
       }
     </script>
   </body>

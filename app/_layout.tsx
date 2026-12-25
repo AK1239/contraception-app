@@ -12,6 +12,7 @@ import LanguageSyncProvider from "../src/i18n/LanguageSyncProvider";
 import { useEffect } from "react";
 import * as SplashScreen from "expo-splash-screen";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
+import UpdateBanner from "../src/components/UpdateBanner";
 import { logger } from "../src/services/logger";
 import { theme as appTheme } from "../src/utils/theme";
 import {
@@ -96,6 +97,7 @@ export default function RootLayout() {
             <SafeAreaProvider>
               <GestureHandlerRootView style={styles.container}>
                 <StatusBar style="auto" />
+                <UpdateBanner />
                 <ErrorBoundary>
                   <Slot />
                 </ErrorBoundary>

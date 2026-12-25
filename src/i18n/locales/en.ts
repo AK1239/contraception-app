@@ -39,6 +39,13 @@ const en = {
     tickAll: "Tick all that apply. Leave blank if none apply.",
   },
 
+  // ─── App update banner (web) ─────────────────────────────────────────────────
+  update: {
+    available: "Update available",
+    hint: "Finish any open form first",
+    refresh: "Refresh",
+  },
+
   // ─── Navigation / Drawer ─────────────────────────────────────────────────────
   nav: {
     home: "Home",

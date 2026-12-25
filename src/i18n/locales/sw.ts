@@ -39,6 +39,13 @@ const sw = {
     tickAll: "Weka alama kwenye yote yanayohusika. Acha wazi kama hakuna.",
   },
 
+  // ─── App update banner (web) ─────────────────────────────────────────────────
+  update: {
+    available: "Toleo jipya linapatikana",
+    hint: "Maliza kwanza fomu uliyofungua",
+    refresh: "Onyesha upya",
+  },
+
   // ─── Navigation / Drawer ─────────────────────────────────────────────────────
   nav: {
     home: "Nyumbani",
