@@ -102,7 +102,7 @@ const sw = {
     ecDescriptionCta: "Tazama Maelezo ya EC",
     ecEligibilityTitle: "Ustahili wa Uzazi wa Mpango wa Dharura",
     ecEligibilityDescription:
-      "Chuja ECP zisizo salama kulingana na WHO MEC 2025. Kiolesura kinachotumia checkboxes kwa LNG, UPA na COC Yuzpe na maonyo ya kliniki.",
+      "Pata njia inayofaa ya uzazi wa mpango wa dharura kulingana na WHO MEC 2025. Inahusu Copper IUCD, LNG, UPA na COC Yuzpe pamoja na muda wa matumizi na maonyo ya kliniki.",
     ecEligibilityCta: "Tathmini Ustahili wa EC",
     emergencyContraceptionTitle: "Uzazi wa Mpango wa Dharura",
     emergencyContraceptionDescription:

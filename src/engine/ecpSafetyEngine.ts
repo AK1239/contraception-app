@@ -1,12 +1,20 @@
 /**
  * Emergency Contraception Safety Engine - WHO MEC 2025
  *
- * Implements the algorithm exactly as specified:
- * Steps 1-11 applied sequentially. Checkbox: ticked=1 (yes), unticked=0 (no).
+ * The copper IUCD is assessed first and is the preferred method whenever it is
+ * within its window and no category 3 or 4 condition is reported. The pills
+ * then follow Steps 1-11. Checkbox: ticked=1 (yes), unticked=0 (no).
  */
 
-import type { ECPAnswerState } from "../config/ecpSections";
+import {
+  CU_IUCD_CONDITIONS,
+  EC_WINDOW_HOURS,
+  type ECPAnswerState,
+} from "../config/ecpSections";
 import type {
+  CuIUCDCondition,
+  CuIUCDDecision,
+  CuIUCDResult,
   ECPSafetyResult,
   ECPMethodResult,
   ECPWarning,
@@ -27,6 +35,9 @@ function getNumeric(answers: ECPAnswerState, id: string): number | undefined {
   if (typeof v === "number" && !isNaN(v)) return v;
   return undefined;
 }
+
+const CU_IUCD_OPTION = "Copper IUCD (Cu-IUCD)";
+const CU_IUCD_OPTION_KEY = "ecp.results.copperIUCDRecommended";
 
 function mecToSafety(mec: MECCategory): SafetyClassification {
   if (mec === 1) return "SAFE";
@@ -52,8 +63,34 @@ function buildMethodResult(
 }
 
 /**
- * Main evaluation - follows algorithm Steps 1-11 exactly
+ * Copper IUCD eligibility. BMI, and ovulation having already happened, never
+ * count against it.
  */
+export function evaluateCuIUCD(answers: ECPAnswerState): CuIUCDResult {
+  const hours = getNumeric(answers, "hours_since_intercourse") ?? 0;
+  const withinWindow =
+    hours <= EC_WINDOW_HOURS ||
+    answers.ovulation_timing === "not_yet" ||
+    answers.ovulation_timing === "within_5_days";
+
+  const conditions: CuIUCDCondition[] = CU_IUCD_CONDITIONS.filter(
+    ({ id }) => answers[id] === true
+  ).map(({ id, mec }) => ({ id, mec }));
+  // Anything but a confirmed low risk is treated as high
+  if (answers.sexual_assault === true && answers.assault_STI_risk !== "low") {
+    conditions.push({ id: "assault_high_STI_risk", mec: 3 });
+  }
+  conditions.sort((a, b) => b.mec - a.mec);
+
+  let decision: CuIUCDDecision = "RECOMMENDED";
+  if (conditions.some(({ mec }) => mec === 4)) decision = "DO_NOT_INSERT";
+  else if (!withinWindow) decision = "OUTSIDE_WINDOW";
+  else if (conditions.length > 0) decision = "GENERALLY_AVOID";
+
+  return { decision, withinWindow, conditions };
+}
+
+/** Main evaluation */
 export function evaluateECPSafety(answers: ECPAnswerState): ECPSafetyResult {
   const pregnancy = getCheckbox(answers, "pregnancy");
   const breastfeeding = getCheckbox(answers, "breastfeeding");
@@ -75,11 +112,12 @@ export function evaluateECPSafety(answers: ECPAnswerState): ECPSafetyResult {
     return {
       notApplicable: true,
       notApplicableMessage:
-        "ECPs cannot be used in confirmed or suspected pregnancy.",
+        "Emergency pills cannot be used and a copper IUCD must not be inserted in confirmed or suspected pregnancy.",
       notApplicableMessageKey: "ecp.results.notApplicableMessage",
       lng: null,
       upa: null,
       coc: null,
+      cuIUCD: null,
       recommendedOption: "",
       recommendedOptionKey: "",
       alternativeOptions: [],
@@ -98,6 +136,8 @@ export function evaluateECPSafety(answers: ECPAnswerState): ECPSafetyResult {
     };
   }
 
+  const cuIUCD = evaluateCuIUCD(answers);
+
   // ─── Step 2: Time since intercourse ─────────────────────────────────────────
   let lngEligibility: EligibilityStatus = "ELIGIBLE";
   let upaEligibility: EligibilityStatus = "ELIGIBLE";
@@ -109,7 +149,7 @@ export function evaluateECPSafety(answers: ECPAnswerState): ECPSafetyResult {
     lngEligibility = "ELIGIBLE";
     upaEligibility = "ELIGIBLE";
     cocEligibility = "ELIGIBLE";
-  } else if (hours > 72 && hours <= 120) {
+  } else if (hours > 72 && hours <= EC_WINDOW_HOURS) {
     lngEligibility = "ELIGIBLE";
     upaEligibility = "PREFERRED";
     cocEligibility = "LESS_EFFECTIVE";
@@ -120,34 +160,16 @@ export function evaluateECPSafety(answers: ECPAnswerState): ECPSafetyResult {
     cocEligibility = "NOT_RECOMMENDED";
   }
 
-  // If >120h, return early with copper IUD suggestion
-  if (hours > 120) {
+  // If >120h, no pill can be recommended; only the ovulation rule allows a copper IUCD
+  if (hours > EC_WINDOW_HOURS) {
     const timeWarnings: ECPWarning[] = [
       {
         id: "time-window",
         type: "warning",
-        message: "All ECPs not recommended after 120 hours. Suggest copper IUD.",
+        message: "Emergency pills are not recommended after 120 hours.",
         messageKey: "ecp.warnings.timeWindowExceeded",
       },
     ];
-    if (BMI !== undefined && BMI >= 30) {
-      timeWarnings.push({
-        id: "obesity",
-        type: "advisory",
-        message:
-          "Effectiveness may be reduced in obesity; consider copper IUD if available.",
-        messageKey: "ecp.warnings.obesity",
-      });
-    }
-    if (CYP3A4_inducer === 1) {
-      timeWarnings.push({
-        id: "cyp3a4",
-        type: "warning",
-        message:
-          "Hormone levels may be reduced. Consider double-dose LNG (3 mg).",
-        messageKey: "ecp.warnings.cyp3a4",
-      });
-    }
     if (sexual_assault === 1) {
       timeWarnings.push({
         id: "sexual-assault",
@@ -180,8 +202,15 @@ export function evaluateECPSafety(answers: ECPAnswerState): ECPSafetyResult {
         "COC Yuzpe",
         "ecp.methods.coc"
       ),
-      recommendedOption: "Copper IUD (insert within 5 days)",
-      recommendedOptionKey: "ecp.results.copperIUDRecommended",
+      cuIUCD,
+      recommendedOption: cuIUCD.decision === "RECOMMENDED" ? CU_IUCD_OPTION : "",
+      recommendedOptionKey: cuIUCD.decision === "RECOMMENDED" ? CU_IUCD_OPTION_KEY : "",
+      noRecommendationKey:
+        cuIUCD.decision === "RECOMMENDED"
+          ? undefined
+          : cuIUCD.decision === "GENERALLY_AVOID"
+            ? "ecp.results.specialistOnly"
+            : "ecp.results.noMethodAvailable",
       alternativeOptions: [],
       alternativeOptionsKeys: [],
       warnings: timeWarnings,
@@ -229,7 +258,7 @@ export function evaluateECPSafety(answers: ECPAnswerState): ECPSafetyResult {
       id: "obesity",
       type: "advisory",
       message:
-        "Effectiveness may be reduced in obesity; consider copper IUD if available.",
+        "Emergency pills may be less effective in obesity. The copper IUCD is not affected by BMI.",
       messageKey: "ecp.warnings.obesity",
     });
   }
@@ -322,16 +351,16 @@ export function evaluateECPSafety(answers: ECPAnswerState): ECPSafetyResult {
     "ecp.methods.coc"
   );
 
-  // ─── Recommended option (time window + MEC) ───────────────────────────────────
+  // ─── Recommended pill (time window + MEC) ───────────────────────────────────
   // If >72h and ≤120h: UPA preferred. Otherwise: first eligible with MEC 1 or 2
   let recommendedOption = "";
   let recommendedOptionKey = "";
   const alternativeOptions: string[] = [];
   const alternativeOptionsKeys: string[] = [];
 
-  if (hours > 72 && hours <= 120) {
+  if (hours > 72 && hours <= EC_WINDOW_HOURS) {
     if (mecUPA <= 2) {
-      recommendedOption = "UPA 30 mg (most effective ≤120h)";
+      recommendedOption = "UPA 30 mg (most effective pill ≤120h)";
       recommendedOptionKey = "ecp.results.recommendedUpa";
       if (mecLNG <= 2 && lngEligibility === "ELIGIBLE") {
         alternativeOptions.push("LNG 1.5 mg");
@@ -379,8 +408,19 @@ export function evaluateECPSafety(answers: ECPAnswerState): ECPSafetyResult {
     recommendedOptionKey = alternativeOptionsKeys[0];
   }
 
+  // An eligible copper IUCD comes first and the best pill becomes an alternative
+  if (cuIUCD.decision === "RECOMMENDED") {
+    if (recommendedOption) {
+      alternativeOptions.unshift(recommendedOption);
+      alternativeOptionsKeys.unshift(recommendedOptionKey);
+    }
+    recommendedOption = CU_IUCD_OPTION;
+    recommendedOptionKey = CU_IUCD_OPTION_KEY;
+  }
+
   return {
     notApplicable: false,
+    cuIUCD,
     lng,
     upa,
     coc,

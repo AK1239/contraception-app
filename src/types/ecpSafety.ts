@@ -34,6 +34,29 @@ export interface ECPMethodResult {
   mecReasoning?: string;
 }
 
+/** What to do about the copper IUCD */
+export type CuIUCDDecision =
+  | "RECOMMENDED"
+  /** Highest category is 3: only if alternatives are unsuitable, after specialist assessment */
+  | "GENERALLY_AVOID"
+  /** Any category 4 condition */
+  | "DO_NOT_INSERT"
+  /** Past 120 hours, and not known to be within 5 days of ovulation */
+  | "OUTSIDE_WINDOW";
+
+/** A reported condition that limits copper IUCD insertion */
+export interface CuIUCDCondition {
+  id: string;
+  mec: 3 | 4;
+}
+
+export interface CuIUCDResult {
+  decision: CuIUCDDecision;
+  withinWindow: boolean;
+  /** Category 3 and 4 conditions, most restrictive first */
+  conditions: CuIUCDCondition[];
+}
+
 /** Warning or advisory message */
 export interface ECPWarning {
   id: string;
@@ -54,9 +77,15 @@ export interface ECPSafetyResult {
   upa: ECPMethodResult | null;
   coc: ECPMethodResult | null;
 
-  /** Recommended option based on time + MEC */
+  /** Copper IUCD; null when pregnancy rules out every method */
+  cuIUCD: CuIUCDResult | null;
+
+  /** Recommended option based on time + MEC; empty when nothing can be recommended */
   recommendedOption: string;
   recommendedOptionKey: string;
+
+  /** Explains why there is no recommended option */
+  noRecommendationKey?: string;
 
   /** Alternative options */
   alternativeOptions: string[];

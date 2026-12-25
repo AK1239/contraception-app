@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { View, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
@@ -15,7 +15,7 @@ import { ECPResults } from "../../src/components/ecp/ECPResults";
 import { evaluateECPSafety } from "../../src/engine/ecpSafetyEngine";
 import { useSectionValidation } from "../../src/hooks/useSectionValidation";
 import type { AnswerValue } from "../../src/types/questionnaire";
-import type { ECPAnswerState } from "../../src/config/ecpSections";
+import { getEcpQuestions, type ECPAnswerState } from "../../src/config/ecpSections";
 
 export default function ECPSafetyScreen() {
   const dispatch = useDispatch();
@@ -29,7 +29,13 @@ export default function ECPSafetyScreen() {
   );
 
   const ecpAnswers = answers as ECPAnswerState;
-  const section = ecpSections[0];
+  const section = useMemo(
+    () => ({
+      ...ecpSections[0],
+      questions: getEcpQuestions(ecpSections[0].questions, ecpAnswers),
+    }),
+    [ecpSections, ecpAnswers]
+  );
 
   const handleAnswerChange = useCallback(
     (questionId: string, value: AnswerValue) => {
@@ -44,8 +50,6 @@ export default function ECPSafetyScreen() {
   }, [ecpAnswers, dispatch]);
 
   const handleGetResults = useCallback(() => {
-    if (!section) return;
-
     const errors = validateSection(
       section,
       answers as Record<string, AnswerValue | undefined>
@@ -76,10 +80,6 @@ export default function ECPSafetyScreen() {
         />
       </View>
     );
-  }
-
-  if (!section) {
-    return <View style={styles.container} />;
   }
 
   return (

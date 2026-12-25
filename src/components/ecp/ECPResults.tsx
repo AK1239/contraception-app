@@ -2,7 +2,12 @@ import React from "react";
 import { View, StyleSheet, ScrollView } from "react-native";
 import { Text, Card, Divider, Button } from "react-native-paper";
 import { useTranslation } from "react-i18next";
-import type { ECPSafetyResult, ECPMethodResult } from "../../types/ecpSafety";
+import type {
+  CuIUCDDecision,
+  CuIUCDResult,
+  ECPSafetyResult,
+  ECPMethodResult,
+} from "../../types/ecpSafety";
 import { theme } from "../../utils/theme";
 
 interface ECPResultsProps {
@@ -17,6 +22,71 @@ const SAFETY_COLORS: Record<string, string> = {
   AVOID: theme.colors.error,
 };
 
+const CU_IUCD_COLORS: Record<CuIUCDDecision, string> = {
+  RECOMMENDED: theme.colors.success,
+  GENERALLY_AVOID: theme.colors.warning,
+  DO_NOT_INSERT: theme.colors.error,
+  OUTSIDE_WINDOW: theme.colors.textSecondary,
+};
+
+const CU_IUCD_CHECKS = [
+  "timing",
+  "pregnancy",
+  "infection",
+  "bleeding",
+  "screening",
+  "notExcluded",
+];
+const CU_IUCD_COUNSELLING = ["effective", "bleeding", "sti", "removal", "ectopic"];
+
+function CuIUCDCard({ cuIUCD, t }: { cuIUCD: CuIUCDResult; t: (key: string) => string }) {
+  const color = CU_IUCD_COLORS[cuIUCD.decision];
+
+  return (
+    <Card style={[styles.methodCard, { borderLeftColor: color }]} mode="outlined">
+      <Card.Content style={styles.cardContent}>
+        <View style={styles.methodHeader}>
+          <Text variant="titleSmall" style={styles.methodName}>
+            {t("ecp.cuIUCD.name")}
+          </Text>
+          <View style={[styles.badge, { backgroundColor: color + "25" }]}>
+            <Text variant="labelMedium" style={[styles.badgeText, { color }]}>
+              {t(`ecp.cuIUCD.decision.${cuIUCD.decision}`)}
+            </Text>
+          </View>
+        </View>
+        <Text variant="bodySmall" style={styles.eligibility}>
+          {t(`ecp.cuIUCD.explanation.${cuIUCD.decision}`)}
+        </Text>
+        {cuIUCD.conditions.map(({ id, mec }) => (
+          <Text key={id} variant="bodySmall" style={styles.conditionItem}>
+            •{" "}
+            {t(id === "assault_high_STI_risk" ? "ecp.cuIUCD.highSTIRisk" : `ecp.questions.${id}`)}{" "}
+            (MEC {mec})
+          </Text>
+        ))}
+      </Card.Content>
+    </Card>
+  );
+}
+
+function BulletSection({ title, items }: { title: string; items: string[] }) {
+  return (
+    <View style={styles.section}>
+      <Text variant="titleSmall" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      <View style={styles.doseBox}>
+        {items.map((item) => (
+          <Text key={item} variant="bodySmall" style={styles.doseItem}>
+            • {item}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function MethodResultCard({
   methodResult,
   t,
@@ -24,7 +94,11 @@ function MethodResultCard({
   methodResult: ECPMethodResult;
   t: (key: string) => string;
 }) {
-  const borderColor = SAFETY_COLORS[methodResult.safetyClassification] ?? theme.colors.textSecondary;
+  // Past 120 hours a "safe" badge would read as advice to use the pill
+  const outsideWindow = methodResult.eligibility === "NOT_RECOMMENDED";
+  const borderColor = outsideWindow
+    ? theme.colors.textSecondary
+    : SAFETY_COLORS[methodResult.safetyClassification] ?? theme.colors.textSecondary;
 
   return (
     <Card style={[styles.methodCard, { borderLeftColor: borderColor }]} mode="outlined">
@@ -35,7 +109,9 @@ function MethodResultCard({
           </Text>
           <View style={[styles.badge, { backgroundColor: borderColor + "25" }]}>
             <Text variant="labelMedium" style={[styles.badgeText, { color: borderColor }]}>
-              {t(`ecp.safety.${methodResult.safetyClassification}`)}
+              {outsideWindow
+                ? t("ecp.cuIUCD.decision.OUTSIDE_WINDOW")
+                : t(`ecp.safety.${methodResult.safetyClassification}`)}
             </Text>
           </View>
         </View>
@@ -82,6 +158,11 @@ export function ECPResults({ result, onStartOver, onGoBack }: ECPResultsProps) {
     );
   }
 
+  const cuIUCD = result.cuIUCD;
+  const mayInsert =
+    cuIUCD?.decision === "RECOMMENDED" || cuIUCD?.decision === "GENERALLY_AVOID";
+  const pillsInWindow = result.lng?.eligibility !== "NOT_RECOMMENDED";
+
   return (
     <ScrollView
       style={styles.container}
@@ -108,8 +189,24 @@ export function ECPResults({ result, onStartOver, onGoBack }: ECPResultsProps) {
                   ? t(result.recommendedOptionKey)
                   : result.recommendedOption}
               </Text>
+              {cuIUCD?.decision === "RECOMMENDED" && (
+                <Text variant="bodySmall" style={styles.recommendedSummary}>
+                  {t("ecp.results.copperIUCDSummary")}
+                </Text>
+              )}
             </Card.Content>
           </Card>
+        </View>
+      )}
+
+      {result.noRecommendationKey && (
+        <View style={[styles.warningBox, styles.warningBoxDefault]}>
+          <Text variant="titleSmall" style={styles.noRecommendationTitle}>
+            {t("ecp.results.noRecommendation")}
+          </Text>
+          <Text variant="bodySmall" style={styles.warningText}>
+            {t(result.noRecommendationKey)}
+          </Text>
         </View>
       )}
 
@@ -132,7 +229,12 @@ export function ECPResults({ result, onStartOver, onGoBack }: ECPResultsProps) {
         <Text variant="titleSmall" style={styles.sectionTitle}>
           {t("ecp.results.mecByMethod")}
         </Text>
-        {result.lng && <MethodResultCard methodResult={result.lng} t={t} />}
+        {cuIUCD && <CuIUCDCard cuIUCD={cuIUCD} t={t} />}
+        {result.lng && (
+          <View style={styles.methodSpacer}>
+            <MethodResultCard methodResult={result.lng} t={t} />
+          </View>
+        )}
         {result.upa && (
           <View style={styles.methodSpacer}>
             <MethodResultCard methodResult={result.upa} t={t} />
@@ -170,26 +272,41 @@ export function ECPResults({ result, onStartOver, onGoBack }: ECPResultsProps) {
         </>
       )}
 
+      {mayInsert && (
+        <>
+          <BulletSection
+            title={t("ecp.cuIUCD.checksTitle")}
+            items={CU_IUCD_CHECKS.map((key) => t(`ecp.cuIUCD.checks.${key}`))}
+          />
+          <BulletSection
+            title={t("ecp.cuIUCD.counsellingTitle")}
+            items={CU_IUCD_COUNSELLING.map((key) => t(`ecp.cuIUCD.counselling.${key}`))}
+          />
+        </>
+      )}
+
       {/* Dose instructions */}
-      <View style={styles.section}>
-        <Text variant="titleSmall" style={styles.sectionTitle}>
-          {t("ecp.results.doseInstructions")}
-        </Text>
-        <View style={styles.doseBox}>
-          <Text variant="bodySmall" style={styles.doseItem}>
-            <Text variant="labelMedium">LNG: </Text>
-            {t(result.doseInstructions.lngKey)}
+      {pillsInWindow && (
+        <View style={styles.section}>
+          <Text variant="titleSmall" style={styles.sectionTitle}>
+            {t("ecp.results.doseInstructions")}
           </Text>
-          <Text variant="bodySmall" style={styles.doseItem}>
-            <Text variant="labelMedium">UPA: </Text>
-            {t(result.doseInstructions.upaKey)}
-          </Text>
-          <Text variant="bodySmall" style={styles.doseItem}>
-            <Text variant="labelMedium">COC (Yuzpe): </Text>
-            {t(result.doseInstructions.cocKey)}
-          </Text>
+          <View style={styles.doseBox}>
+            <Text variant="bodySmall" style={styles.doseItem}>
+              <Text variant="labelMedium">LNG: </Text>
+              {t(result.doseInstructions.lngKey)}
+            </Text>
+            <Text variant="bodySmall" style={styles.doseItem}>
+              <Text variant="labelMedium">UPA: </Text>
+              {t(result.doseInstructions.upaKey)}
+            </Text>
+            <Text variant="bodySmall" style={styles.doseItem}>
+              <Text variant="labelMedium">COC (Yuzpe): </Text>
+              {t(result.doseInstructions.cocKey)}
+            </Text>
+          </View>
         </View>
-      </View>
+      )}
 
       {/* Clinical reminders */}
       <View style={styles.remindersSection}>
@@ -272,6 +389,22 @@ const styles = StyleSheet.create({
   recommendedText: {
     fontWeight: "600",
     color: "#6D28D9",
+  },
+  recommendedSummary: {
+    marginTop: 6,
+    lineHeight: 20,
+    color: theme.colors.textPrimary,
+  },
+  noRecommendationTitle: {
+    ...theme.fonts.bold,
+    marginBottom: 4,
+    color: "#78350F",
+  },
+  conditionItem: {
+    ...theme.fonts.medium,
+    marginTop: 6,
+    lineHeight: 20,
+    color: theme.colors.textPrimary,
   },
   altItem: {
     marginBottom: 4,

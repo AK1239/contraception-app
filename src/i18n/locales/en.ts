@@ -102,7 +102,7 @@ const en = {
     ecDescriptionCta: "View EC Description",
     ecEligibilityTitle: "Emergency Contraception Eligibility",
     ecEligibilityDescription:
-      "Filter unsafe ECPs based on WHO MEC 2025. Checkbox-driven interface for LNG, UPA, and COC Yuzpe with time window and clinical warnings.",
+      "Find suitable emergency contraception based on WHO MEC 2025. Covers the copper IUCD, LNG, UPA, and COC Yuzpe with time windows and clinical warnings.",
     ecEligibilityCta: "EC Eligibility Assessment",
     emergencyContraceptionTitle: "Emergency Contraception",
     emergencyContraceptionDescription:

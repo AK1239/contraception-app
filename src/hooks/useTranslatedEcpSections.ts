@@ -27,6 +27,13 @@ export function useTranslatedEcpSections(): ECPSectionConfig[] {
               placeholder: q.metadata.placeholder
                 ? t(`ecp.placeholders.${q.id}`)
                 : undefined,
+              groupTitle: q.metadata.groupTitle
+                ? t(`ecp.groups.${q.metadata.group}`)
+                : undefined,
+              options: q.metadata.options?.map((option) => ({
+                ...option,
+                label: t(`ecp.options.${q.id}.${option.value}`),
+              })),
             }
           : undefined,
       })),
