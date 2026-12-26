@@ -113,6 +113,19 @@ The installer is written to `desktop/release/ContraSafe-Setup-<version>.exe`. Th
 - **Updates** are not automatic: install a newer version over the old one.
 - **Signing:** the installer is unsigned, so Windows SmartScreen warns about an unknown publisher.
 
+## 🤖 Android APK
+
+Raise the version in `app.json`, then build a signed APK on your own computer:
+
+```bash
+npm run build:apk
+```
+
+The APK is written to `desktop/release/ContraSafe-<version>.apk`. The build number goes up by itself.
+
+- **You need:** `eas login` (the signing key is kept in the Expo account), JDK 17 and the Android SDK
+- **Always use this key:** phones only accept an update signed with the same key as the installed app
+
 ## 🔧 Development
 
 ### Available Scripts

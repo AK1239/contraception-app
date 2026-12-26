@@ -16,6 +16,8 @@
     "build:android:preview": "eas build --platform android --profile preview",
     "build:android:dev": "eas build --platform android --profile development",
     "build:android:local": "eas build --platform android --profile production --local",
+    "build:apk": "bash scripts/build-apk.sh",
+    "eas-build-post-install": "node scripts/fix-local-android-build.js",
     "submit:android": "eas submit --platform android",
     "build:list": "eas build:list",
     "build:view": "eas build:view",
