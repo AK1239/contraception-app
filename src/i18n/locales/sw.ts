@@ -140,6 +140,9 @@ const sw = {
     languageDescription: "Chagua lugha unayoipendelea kwa programu.",
     languageEnglish: "English",
     languageSwahili: "Kiswahili",
+    about: "Kuhusu Sisi",
+    aboutText:
+      "Programu hii ilianzishwa na Dkt. Yasin Khatri, imejengwa kwa kufuata mwongozo wa WHO MEC 2025 na kutengenezwa na Akil Khatri.",
   },
 
   // ─── Onboarding ──────────────────────────────────────────────────────────────
