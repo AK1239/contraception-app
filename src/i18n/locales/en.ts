@@ -138,6 +138,9 @@ const en = {
     languageDescription: "Choose your preferred language for the app.",
     languageEnglish: "English",
     languageSwahili: "Kiswahili",
+    about: "About Us",
+    aboutText:
+      "This software was founded by Dr. Yasin Khatri, built upon the WHO MEC 2025 guideline and developed by Akil Khatri.",
   },
 
   // ─── Onboarding ──────────────────────────────────────────────────────────────

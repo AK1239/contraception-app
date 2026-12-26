@@ -126,6 +126,21 @@ export default function SettingsScreen() {
           </View>
         </Card.Content>
       </Card>
+
+      {/* ── About Section ─────────────────────────────────────────────── */}
+      <Card style={styles.card}>
+        <Card.Content>
+          <View style={styles.sectionHeaderRow}>
+            <Ionicons name="information-circle-outline" size={20} color="#6D28D9" style={styles.sectionIcon} />
+            <Text variant="titleMedium" style={styles.sectionTitle}>
+              {t("settings.about")}
+            </Text>
+          </View>
+          <Text variant="bodyMedium" style={styles.aboutText}>
+            {t("settings.aboutText")}
+          </Text>
+        </Card.Content>
+      </Card>
     </ScrollView>
   );
 }
@@ -163,6 +178,10 @@ const styles = StyleSheet.create({
     color: "#6B7280",
     marginBottom: 20,
     lineHeight: 20,
+  },
+  aboutText: {
+    color: "#374151",
+    lineHeight: 22,
   },
   // ── Language pills ────────────────────────────────────────────────────────
   languageGrid: {
