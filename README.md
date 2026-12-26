@@ -98,6 +98,21 @@ ContraSafe is a comprehensive contraceptive recommendation mobile application bu
 - **"Choose Your Contraceptive"**: Browse all available methods
 - **"Compare Methods"**: Side-by-side comparison
 
+## 🖥 Windows Installer
+
+The `desktop/` folder wraps the web build in Electron so ContraSafe can be installed on 64-bit Windows PCs and used offline.
+
+```bash
+npm run build:windows
+```
+
+The installer is written to `desktop/release/ContraSafe-Setup-<version>.exe`. The version comes from `app.json`, so raise it there before each release.
+
+- **Silent install for IT teams:** `ContraSafe-Setup-<version>.exe /S /allusers` (as administrator)
+- **Patient answers** from the questionnaire are cleared each time the app opens and closes. Language and role are kept.
+- **Updates** are not automatic: install a newer version over the old one.
+- **Signing:** the installer is unsigned, so Windows SmartScreen warns about an unknown publisher.
+
 ## 🔧 Development
 
 ### Available Scripts
