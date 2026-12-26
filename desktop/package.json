@@ -1,0 +1,17 @@
+{
+  "name": "contrasafe-desktop",
+  "productName": "ContraSafe",
+  "version": "1.0.0",
+  "description": "ContraSafe contraceptive decision support",
+  "author": "ContraSafe",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --config electron-builder.config.js --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

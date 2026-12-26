@@ -98,6 +98,34 @@ ContraSafe is a comprehensive contraceptive recommendation mobile application bu
 - **"Choose Your Contraceptive"**: Browse all available methods
 - **"Compare Methods"**: Side-by-side comparison
 
+## 🖥 Windows Installer
+
+The `desktop/` folder wraps the web build in Electron so ContraSafe can be installed on 64-bit Windows PCs and used offline.
+
+```bash
+npm run build:windows
+```
+
+The installer is written to `desktop/release/ContraSafe-Setup-<version>.exe`. The version comes from `app.json`, so raise it there before each release.
+
+- **Silent install for IT teams:** `ContraSafe-Setup-<version>.exe /S /allusers` (as administrator)
+- **Patient answers** from the questionnaire are cleared each time the app opens and closes. Language and role are kept.
+- **Updates** are not automatic: install a newer version over the old one.
+- **Signing:** the installer is unsigned, so Windows SmartScreen warns about an unknown publisher.
+
+## 🤖 Android APK
+
+Raise the version in `app.json`, then build a signed APK on your own computer:
+
+```bash
+npm run build:apk
+```
+
+The APK is written to `desktop/release/ContraSafe-<version>.apk`. The build number goes up by itself.
+
+- **You need:** `eas login` (the signing key is kept in the Expo account), JDK 17 and the Android SDK
+- **Always use this key:** phones only accept an update signed with the same key as the installed app
+
 ## 🔧 Development
 
 ### Available Scripts

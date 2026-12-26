@@ -41,3 +41,6 @@ coverage/
 
 development_plan.md
 app-details.txt
+# Desktop build output
+desktop/web/
+desktop/release/
